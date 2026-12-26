@@ -1,0 +1,30 @@
+# Videos, extracted frames, records and results stay out of git
+/data/raw/*
+!/data/raw/SOURCES.md
+!/data/raw/clips.yaml
+/data/work/
+/data/airsim/
+/data/*.zip
+/outputs/
+/hand_labels/
+/classes/
+/class_mapping.yaml
+
+# Model weights
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.gguf
+
+# Environments, caches and build output
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+.env

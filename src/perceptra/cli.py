@@ -1,0 +1,290 @@
+"""Command line: perceptra <command> --help"""
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+import yaml
+from huggingface_hub import HfApi
+
+from perceptra.airsim import is_airsim_folder
+from perceptra.config import load_config
+from perceptra.evaluate import evaluate_recordings, format_report, pick_frames
+from perceptra.export import SELECTIONS, trace, validate_dataset
+from perceptra.hub import plan_upload, signed_in_user, upload
+from perceptra.ingest import VIEWS
+from perceptra.pipeline import Pipeline
+
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".ogv"}
+
+
+def read_notes(path):
+    """What clips.yaml says about each clip: its view and, for uploads, its source."""
+    return (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+
+
+def find_clips(paths):
+    """Clips and AirSim folders with their view tags, taken from clips.yaml beside each clip."""
+    clips = []
+    for path in map(Path, paths):
+        if path.is_dir() and not is_airsim_folder(path):
+            found = sorted(p for p in path.iterdir()
+                           if p.suffix.lower() in VIDEO_SUFFIXES or is_airsim_folder(p))
+            if not found:
+                raise ValueError(f"no clips in {path}")
+            clips += found
+        else:
+            clips.append(path)
+    tagged = []
+    for clip in clips:
+        tags = read_notes(clip.parent / "clips.yaml")
+        tagged.append((clip, (tags.get(clip.name) or {}).get("view")))
+    return tagged
+
+
+def send(pipe, version_id, notes, repo=None, dry_run=False):
+    """Upload one checked dataset to its private Hugging Face repository."""
+    folder = pipe.outputs / "datasets" / version_id
+    problems = validate_dataset(folder, pipe.store)
+    if problems:
+        raise ValueError(f"{version_id} failed its checks and was not uploaded: {problems[0]}")
+    recording = json.loads((folder / "provenance.json").read_text())["recording"]
+    name = recording["file_name"]
+    source = (read_notes(Path(notes)).get(name) or {}).get("source")
+    preview = pipe.outputs / "previews" / f"{Path(name).stem}_{version_id}.webm"
+    plan = plan_upload(folder, source, preview)
+    print(f"{'upload':>13}: {len(plan.files)} files, {plan.size / 1e6:.0f} MB, "
+          f"licence: {plan.licence or 'NOT RECORDED'}", flush=True)
+    if dry_run:
+        print(f"{'repository':>13}: {repo or plan.repo_name} (private)\n\n"
+              f"{plan.extra['README.md'].decode()}\nDry run: nothing uploaded")
+        return
+    print(f"{'private page':>13}: {upload(plan, HfApi(), repo)}")
+
+
+def cmd_upload(pipe, args):
+    send(pipe, args.dataset, args.notes, args.repo, args.dry_run)
+    return 0
+
+
+def show(result, keys):
+    """Print a finished dataset and return whether its files are sound."""
+    for key in keys:
+        print(f"{key:>13}: {result[key]}")
+    print(f"{'checks':>13}: {'passed' if not result['problems'] else 'FAILED'}")
+    for problem in result["problems"][:20]:
+        print(f"  - {problem}")
+    return not result["problems"]
+
+
+def quality_line(stats):
+    line = f"passed {stats['passed']}, doubtful {stats['doubtful']}"
+    if stats["not_examined"]:
+        line += f" ({stats['not_examined']} of them could not be examined and count as passed)"
+    return line
+
+
+def cmd_run(pipe, args):
+    if args.upload:
+        signed_in_user(HfApi())  # find out now, not after an hour of detection
+    failed = False
+    for clip, view in find_clips(args.clips):
+        view = args.view or view
+        print(f"\n== {clip.name} (view: {view or 'from the recording, or unknown'})")
+        result = pipe.run(clip, view=view, propose_again=args.propose_again)
+        print(f"{'quality':>13}: {quality_line(result['quality'])}")
+        failed |= not show(result, ("recording_id", "class_file", "dataset", "preview", "labels",
+                                    "tracks"))
+        if args.upload and not result["problems"]:
+            send(pipe, result["dataset_version_id"], clip.parent / "clips.yaml")
+    return int(failed)
+
+
+def cmd_propose(pipe, args):
+    for clip, view in find_clips(args.clips):
+        recording_id = pipe.ingest(clip, args.view or view)
+        pipe.propose(recording_id, args.propose_again)
+        print(f"{clip.name}: check and edit {pipe.class_file(recording_id)}")
+    return 0
+
+
+def cmd_check(pipe, args):
+    stats = pipe.check(args.recording)["stats"]
+    print(quality_line(stats))
+    for name, counts in sorted(stats["per_class"].items()):
+        print(f"  {name}: {counts}")
+    return 0
+
+
+def cmd_export(pipe, args):
+    return int(not show(pipe.finish(args.recording, labels=args.labels),
+                        ("dataset", "preview", "labels")))
+
+
+def cmd_cross_check(pipe, args):
+    stats = pipe.cross_check(args.recording)["stats"]
+    print(f"the second model agrees with {stats['passed']} labels and not with "
+          f"{stats['doubtful']}")
+    if not stats["independent"]:
+        print("Weak evidence: this model is related to the one that made the labels.")
+    return 0
+
+
+def cmd_mask(pipe, args):
+    stats = pipe.mask(args.recording)["stats"]
+    print(f"{stats['masks']} masks stored, {stats['empty']} labels without one")
+    return 0
+
+
+def cmd_review_export(pipe, args):
+    folder = pipe.review_export(args.recording, args.max_frames)
+    print(f"Follow {folder / 'HOW_TO.txt'} to review {len(list((folder / 'images').iterdir()))} "
+          "images in CVAT")
+    return 0
+
+
+def cmd_review_import(pipe, args):
+    run = pipe.review_import(args.folder, args.file)
+    stats = run["stats"]
+    print(", ".join(f"{k} {stats[k]}" for k in ("confirmed", "corrected", "rejected", "added")))
+    if stats["images_missing"]:
+        print(f"{stats['images_missing']} images are missing from the file and stay unreviewed")
+    return int(not show(pipe.finish(run["recording_id"]), ("dataset", "preview", "labels")))
+
+
+def cmd_list(pipe, args):
+    for r in pipe.store.rows("recordings"):
+        kind = "simulated" if r["simulated"] else "real"
+        print(f"{r['recording_id']}  {r['file_name']}  {r['width']}x{r['height']}  "
+              f"view={r['view'] or 'unknown'}  {kind}")
+    for r in pipe.store.rows("runs"):
+        vram = f"{r['peak_vram_mb']:.0f} MiB" if r["peak_vram_mb"] else "no GPU"
+        print(f"{r['run_id']}  {r['recording_id']}  {r['stage']:<12} {r['model']}  "
+              f"{r['duration_s']:.1f} s  {vram}")
+    for r in pipe.store.rows("dataset_versions"):
+        print(f"{r['dataset_version_id']}  {r['recording_id']}  {r['stats']}")
+    return 0
+
+
+def cmd_trace(pipe, args):
+    print(json.dumps(trace(pipe.store, args.dataset, args.label), indent=2))
+    return 0
+
+
+def cmd_validate(pipe, args):
+    problems = validate_dataset(pipe.outputs / "datasets" / args.dataset, pipe.store)
+    print("\n".join(problems) or "no problems found")
+    return int(bool(problems))
+
+
+def cmd_pick(pipe, args):
+    run = pipe.store.one("runs", stage="detect", recording_id=args.recording)
+    classes = pipe.store.one("class_versions",
+                             class_version_id=run["settings"]["class_version_id"])
+    folder = pick_frames(pipe.store, args.recording, pipe.work, args.out, args.count,
+                         [c["name"] for c in classes["classes"]])
+    print(f"Draw boxes for the images in {folder}, save them as COCO in labels.json,\n"
+          "and set reviewed to true for every finished image.")
+    return 0
+
+
+def cmd_eval(pipe, args):
+    ids = args.recordings or [r["recording_id"] for r in
+                              pipe.store.rows("recordings", simulated=True)]
+    if not ids:
+        raise ValueError("no simulated recordings; name a recording and give --labels")
+    report = evaluate_recordings(pipe.store, ids, args.mapping, args.labels,
+                                 pipe.cfg["eval"]["iou"])
+    print(format_report(report))
+    print(f"Class mapping: {args.mapping}")
+    if args.json:
+        Path(args.json).write_text(json.dumps(report, indent=2))
+    return 0
+
+
+def dataset_id(text):
+    """Accept outputs/datasets/ds_... as printed by `run`, or only its last part."""
+    return Path(text).name
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="perceptra", description=__doc__)
+    parser.add_argument("--config", help="YAML file with settings that differ from the defaults")
+    commands = parser.add_subparsers(required=True, metavar="command")
+
+    def command(name, function, text):
+        sub = commands.add_parser(name, help=text, description=text)
+        sub.set_defaults(function=function)
+        return sub
+
+    for name, function, text in (
+        ("run", cmd_run, "Turn clips or AirSim folders into checked datasets"),
+        ("propose", cmd_propose, "Only propose class lists, for editing before a run"),
+    ):
+        sub = command(name, function, text)
+        sub.add_argument("clips", nargs="+", help="video files, AirSim folders, or a folder of them")
+        sub.add_argument("--view", choices=VIEWS, help="overrides the tag in clips.yaml")
+        sub.add_argument("--propose-again", action="store_true",
+                         help="replace the class file; the old one is kept as a .bak file")
+        if name == "run":
+            sub.add_argument("--upload", action="store_true",
+                             help="send each checked dataset to a private Hugging Face repository")
+    sub = command("check", cmd_check, "Mark the labels of a recording as passed or doubtful")
+    sub.add_argument("recording")
+    sub = command("export", cmd_export, "Write a dataset version from the stored labels")
+    sub.add_argument("recording")
+    sub.add_argument("--labels", choices=SELECTIONS, help="default: export.labels in the settings")
+    sub = command("cross-check", cmd_cross_check, "Compare the labels with a second detector")
+    sub.add_argument("recording")
+    sub = command("mask", cmd_mask, "Store a segmentation mask for every label")
+    sub.add_argument("recording")
+    sub = command("review-export", cmd_review_export,
+                  "Write doubtful labels and their frames as files for CVAT")
+    sub.add_argument("recording")
+    sub.add_argument("--max-frames", type=int, help="review at most this many frames")
+    sub = command("review-import", cmd_review_import,
+                  "Read a corrected CVAT file and write a new dataset version")
+    sub.add_argument("folder", help="the folder that review-export wrote")
+    sub.add_argument("file", help='the task exported as "CVAT for images 1.1", XML or zip')
+    command("list", cmd_list, "Show recordings, model runs and dataset versions")
+    sub = command("trace", cmd_trace, "Show the frame and model runs behind one exported label")
+    sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")
+    sub.add_argument("label", type=int, help="COCO annotation id")
+    sub = command("validate", cmd_validate, "Check an exported dataset")
+    sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")
+    sub = command("upload", cmd_upload,
+                  "Send a finished dataset to a private Hugging Face repository")
+    sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")
+    sub.add_argument("--repo", help="repository name; default: perceptra-<clip name>")
+    sub.add_argument("--notes", default="data/raw/clips.yaml",
+                     help="clips.yaml with the source and licence of the clip")
+    sub.add_argument("--dry-run", action="store_true",
+                     help="show what would be sent, without an account or a connection")
+    sub = command("pick-frames", cmd_pick, "Copy evenly spaced frames for hand labelling")
+    sub.add_argument("recording")
+    sub.add_argument("--count", type=int, default=20)
+    sub.add_argument("--out", default="hand_labels")
+    sub = command("eval", cmd_eval, "Score labels per class and view against ground truth")
+    sub.add_argument("recordings", nargs="*", help="default: all simulated recordings")
+    sub.add_argument("--labels", action="append", default=[], help="hand-labelled COCO file")
+    sub.add_argument("--mapping", default="class_mapping.yaml",
+                     help="editable file linking proposed names to ground-truth names")
+    sub.add_argument("--json", help="also write the full report to this file")
+    return parser
+
+
+def main(argv=None):
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    logging.getLogger("perceptra").setLevel(logging.INFO)
+    args = build_parser().parse_args(argv)
+    try:
+        return args.function(Pipeline(load_config(args.config)), args)
+    except (ValueError, LookupError, OSError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

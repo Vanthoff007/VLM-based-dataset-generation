@@ -1,0 +1,109 @@
+# Default settings. Copy the parts you want to change into your own file and pass it with
+# --config; anything you leave out keeps the value from here.
+paths:
+  work: data/work        # extracted frames and the record store
+  outputs: outputs       # datasets and preview videos
+  classes: classes       # editable class lists, one per clip
+
+sample_fps: 10           # frames per second taken from each clip; null keeps every frame
+
+propose:
+  model: qwen
+  weights: Qwen/Qwen3.5-4B
+  revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  quantise_4bit: true
+  frames: 4              # sample frames shown to the model, spread over the clip
+  image_side: 512        # longer side of each sample frame; 6 frames of 640 overflow 4 GB
+  max_classes: 12
+  max_new_tokens: 900
+
+detect:
+  model: llmdet
+  weights: iSEE-Laboratory/llmdet_base
+  revision: 3537869413e7dca01cfd86d6ab10553b72e4fe29
+  half_precision: true
+  score: 0.2             # lowest score stored; the tracker uses its own limits below
+  tile_size: 640         # pixels of the original frame covered by one tile
+  tile_overlap: 0.2
+  mode_by_view:          # full = one pass per frame; tiled = overlapping tiles plus a full pass
+    eye-level: full
+    high-angle: tiled
+    top-down: tiled
+    unknown: tiled
+
+track:
+  model: botsort
+  high: 0.35             # detections above this are matched first
+  new_track: 0.35        # score needed to start a track
+  lost_seconds: 1.0      # how long an unseen object keeps its identity
+  first_iou: 0.1         # overlap x score needed in the first matching pass
+  second_iou: 0.4        # overlap needed for low-score detections
+  camera_motion: sparseOptFlow
+  min_length: 3          # shorter tracks are treated as noise
+
+check:                   # marks labels as passed or doubtful; never changes a label
+  # Two checks are on, both only for clips seen from above. They doubt few right labels but miss
+  # many wrong ones. The others found little, or doubted many right labels: docs/quality.md has the
+  # counts. Known: conflict, class_change, handover, short, flicker, size_jump, relative_size,
+  # static, nested.
+  use: [relative_size, nested]
+  rival_iou: 0.5         # overlap at which two boxes are taken to be the same object
+  rival_score: 1.0       # the other class counts if its score is at least this times the label's
+  change_share: 0.25     # share of a track in which another class may score higher
+  handover_frames: 5     # frames between a track's end and the next one's start
+  short_labels: 5        # tracks with fewer labels are doubtful
+  flicker_share: 0.8     # share of frames a track must be seen in, first to last
+  jump_ratio: 1.8        # change in area against the boxes just before and after
+  jump_neighbours: 3     # how many boxes before and after are compared
+  edge_margin: 3         # pixels from the frame edge at which an object counts as cut off
+  size_views: [top-down] # views in which size depends on the object and not on its distance
+  size_reference_tracks: 3  # fewer tracks of the reference class say too little
+  size_rules:            # side of an equal-area square, against the median of another class;
+                         # the pedestrian and person rules have not been tested
+    - {class: car, than: car, min: 0.7}
+    - {class: bus, than: car, min: 1.6, max: 4.0}
+    - {class: truck, than: car, min: 1.2, max: 3.0}
+    - {class: motorcycle, than: car, max: 0.6}
+    - {class: pedestrian, than: car, max: 0.4}
+    - {class: person, than: car, max: 0.4}
+  nested_share: 0.8      # share of a box that must lie inside a larger one of its class
+  nested_views: [high-angle, top-down]  # seen from above, objects rarely hide each other
+  static_classes: [bus, truck]
+  static_move: 0.1       # movement below this share of the object's own size is none
+
+export:
+  val_fraction: 0.2      # the last part of the clip, never a random mix of frames
+  min_side: 2            # boxes thinner than this many pixels are left out
+  labels: all            # all, or passed: leave out labels the quality checks doubt
+
+airsim:
+  min_object_pixels: 40  # simulated objects with fewer visible pixels are not ground truth
+
+eval:
+  iou: 0.5
+
+review:                  # what `review-export` writes for CVAT, and how it is read back
+  passed_sample: 0.02    # share of passed labels added at random, to see what the checks miss
+  seed: 7
+  max_frames: null       # a number limits the work: that many frames, spread over the clip
+  same_pixels: 0.5       # a box moved by no more than this counts as confirmed, not corrected
+  replace_iou: 0.5       # a new box overlapping an unshown label of its class this much replaces it
+  max_file_mb: 200       # larger XML files are refused
+
+cross_check:             # second opinion, run with `cross-check`; recorded, not used by exports yet
+  model: owlv2           # or mm_grounding_dino, which is related to LLMDet: weaker evidence
+  weights: google/owlv2-base-patch16-ensemble
+  revision: cfd3195ba4ea9592eec887ded089f4c08eff231d
+  half_precision: true
+  score: 0.2
+  iou: 0.5               # overlap at which both models mean the same object
+  # For mm_grounding_dino:
+  #   weights: openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det
+  #   revision: ef2053aa1e0cc9d9cee1df31ca919ee9aae4fc8e
+
+mask:                    # masks from boxes, run with `mask`; stored, not exported yet
+  model: sam2
+  weights: facebook/sam2.1-hiera-small
+  revision: ee5bba1d82bb8749febdf90f45e84b687142ba03
+  half_precision: true
+  boxes_per_pass: 32     # lower this if the GPU runs out of memory
