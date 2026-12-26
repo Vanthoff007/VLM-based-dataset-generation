@@ -1,0 +1,92 @@
+# Results so far
+
+Measured on 2026-12-26 with the default models on a laptop GPU with 4 GB of memory. **Accuracy has
+only been measured on simulated video.** Nothing here states the accuracy on real video.
+
+## Simulated video (AirSim)
+
+Three clips of one street, 250 frames each. The simulator gives the right box for every object. The
+models proposed the class list of each clip themselves. A label is right if its class matches and
+it overlaps the true box by at least half (IoU 0.5).
+
+Precision is the share of labels that are right. Recall is the share of real objects that were
+found. AP50 combines both.
+
+| View | Class | Precision | Recall | AP50 |
+|---|---|---|---|---|
+| Eye level | car | 0.98 | 0.70 | 0.70 |
+| | bus | 1.00 | 0.54 | 0.54 |
+| | person | 0.71 | 0.66 | 0.60 |
+| | motorcycle | 0.53 | 0.49 | 0.43 |
+| | van | 0 | 0 | 0 |
+| | truck, bicycle | not proposed | 0 | 0 |
+| High angle | car | 0.77 | 0.96 | 0.96 |
+| | truck | 0.60 | 0.86 | 0.68 |
+| | bus | 0.71 | 0.58 | 0.55 |
+| | person | 0.73 | 0.66 | 0.60 |
+| | motorcycle, bicycle, van | not proposed | 0 | 0 |
+| Top-down | car | 0.77 | 0.74 | 0.65 |
+| | truck | 0.93 | 0.41 | 0.40 |
+| | bus | 0.34 | 0.66 | 0.26 |
+| | motorcycle | 0.16 | 0.41 | 0.19 |
+| | person, bicycle, van | not proposed | 0 | 0 |
+
+- **Missing classes are a likely cause of errors.** In the top-down clip "person" was not proposed,
+  and 454 labels called a person a motorcycle. Another 160 called a car a bus.
+- **Vans** were in the scene but were never labelled correctly.
+- **Riders count against "person".** A label on someone riding a bicycle or motorcycle counts as
+  wrong, because the simulator treats rider and vehicle as one object. Without those labels, the
+  precision for person is 0.97 at eye level and 0.80 at high angle.
+
+### One fixed class list (test not finished)
+
+To test whether missing classes cause the errors, the clips are labelled again with the same seven
+classes for every clip. **Only the eye-level clip is done**, so this does not yet show whether a
+fixed list is better.
+
+| Eye level | AP50, proposed list | AP50, fixed list |
+|---|---|---|
+| car | 0.70 | 0.67 |
+| bus | 0.54 | 0.41 |
+| person | 0.60 | 0.60 |
+| motorcycle | 0.43 | 0.45 |
+| truck | 0 | 0.17 |
+| bicycle | 0 | 0.31 |
+| van | 0 | 0 |
+
+The share of all labels that are right rose from 75% (1,906 of 2,554) to 80% (1,983 of 2,476).
+
+## Two real clips, judged by eye
+
+These clips have no ground truth. An AI assistant, not a person, looked at samples and called each
+object right or wrong. **These are opinions on samples, not measured accuracy.**
+
+The class list of the drone clip was edited after the first run: "traffic light" was removed and
+"motorcycle" was added. The definitions were rewritten too, but the detector does not read those.
+
+| Drone clip, wrong / right objects | First list | Edited list |
+|---|---|---|
+| bus (all) | 22 / 1 | 21 / 1 |
+| truck (all) | 10 / 1 | 11 / 1 |
+| car (sample of 48) | 22 / 25 | 22 / 25 |
+| pedestrian (sample of 48) | 11 / 16 | 8 / 20 |
+| motorcycle (all) | not in the list | 7 / 9 |
+
+Unclear objects and boxes around several people are left out. Editing the list removed 1,584 wrong
+traffic light labels. It did not fix bus and truck: taxis and pickups are still called buses, and
+roofs and vans are still called trucks.
+
+In 40 labels from the phone clip, one was clearly wrong, one was unclear and two boxes covered two
+flags each.
+
+## Quality checks
+
+See [quality.md](quality.md).
+
+## Not tried yet
+
+- The second detectors (OWLv2, MM Grounding DINO) and the SAM 2.1 masks have only run with made-up
+  models in the tests, never with their real weights.
+- The review files were exported from a real clip, changed by a script and read back. They have
+  not been opened in CVAT itself.
+- No model has been trained on an exported dataset.

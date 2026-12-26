@@ -1,0 +1,18 @@
+# View of each clip in this folder: eye-level, high-angle or top-down.
+# The view chooses the detection mode (see mode_by_view in the settings).
+# The source is shown on the Hugging Face page. Write the licence as Hugging Face spells it:
+# https://huggingface.co/docs/hub/repositories-licenses
+phone_cycling_start.webm:
+  view: eye-level
+  source:
+    title: Départ fictif de la 4e étape du Dauphiné 2018 à Chazey
+    page: https://commons.wikimedia.org/wiki/File:D%C3%A9part_fictif_de_la_4e_%C3%A9tape_du_Dauphin%C3%A9_2018_%C3%A0_Chazey.webm
+    licence: cc0-1.0
+    changes: Cut to the first 20 seconds, split into frames and labelled by models.
+drone_mexico_city_junction.webm:
+  view: top-down
+  source:
+    title: Cruce de Avenida Chapultepec y avenida Balderas
+    page: https://commons.wikimedia.org/wiki/File:Cruce_de_Avenida_Chapultepec_y_avenida_Balderas.webm
+    licence: cc-by-sa-4.0
+    changes: Cut to the first 20 seconds, split into frames and labelled by models.
