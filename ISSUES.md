@@ -1,0 +1,74 @@
+# Issues
+
+Open problems, most important first. The numbers come from [docs/results.md](docs/results.md) and
+the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated video only.
+
+## 1. Classes are missing from the proposed list
+
+- **Evidence:** in the top-down AirSim clip "person" was not proposed. All 1,319 people were missed,
+  and 454 labels called a person a motorcycle. Truck and bicycle were missing at eye level, and
+  motorcycle, bicycle and van at high angle.
+- **Next step:** score the new proposals from zoomed-in tiles. They are written but not yet scored
+  ([WIP.md](WIP.md)).
+
+## 2. Wrong bus and truck labels from above
+
+- **Evidence:** top-down AirSim precision for bus is 0.34, and 160 labels called a car a bus. In the
+  real drone clip 21 of 22 buses and 11 of 12 trucks looked wrong. Editing the class list did not
+  help. Vans were never labelled correctly in any AirSim clip.
+- **Next step:** score `check-classes` on the stored tracks.
+
+## 3. No real frames are labelled by hand
+
+- **Evidence:** real clips were only judged by eye, by an AI assistant, on samples. The accuracy on
+  real video is unknown.
+- **Next step:** label about 20 frames per real clip with `pick-frames`, without looking at the
+  model's labels first, and run `eval`.
+
+## 4. Small objects
+
+- **Evidence:** the old proposer saw four frames shrunk to 512 pixels or less, so small people could
+  vanish. The class check cannot help either: of 250 AirSim tracks, 99 are too small for it (under
+  32 pixels) and 18 are only seen cut off by the edge.
+- **Next step:** compare the new proposals with the old ones, class by class. Then decide whether the
+  32-pixel limit is right.
+
+## 5. The class list is not held for approval
+
+- **Evidence:** `run` shows a warning and goes straight on to detection. A bad list costs a full
+  detection run: 18 to 23 minutes for each AirSim drone clip.
+- **Next step:** decide whether `run` should stop until the list is approved. Until then, use
+  `propose` first and edit the file.
+
+## 6. Most wrong labels pass the quality checks
+
+- **Evidence:** on the AirSim test half, the rules doubted 331 of 1,371 wrong labels. At eye level no
+  rule applies, so every label passes unexamined.
+- **Next step:** measure how much the class check adds.
+
+## 7. One fixed class list gave a mixed result
+
+- **Evidence:** only the eye-level clip is done. The share of right labels rose from 75% to 80%, and
+  truck and bicycle were found. AP50 fell for bus (0.54 to 0.41) and car (0.70 to 0.67).
+- **Next step:** finish the two drone clips as the "add all classes" comparison.
+
+## 8. Identity switches
+
+- **Evidence:** one object changed its track number 45 times at eye level, 10 times at high angle and
+  7 times top-down. A track is not joined again after more than a second out of sight.
+- **Next step:** none planned yet. Joining tracks by appearance is one option.
+
+## 9. Correction files were never opened in CVAT
+
+- **Evidence:** export and import were tested only with a file changed by a script.
+- **Next step:** load one exported review folder in CVAT, correct a few labels and import the result.
+  The folder is in the private data backup ([WIP.md](WIP.md#data-to-download-first)).
+
+## 10. The GPU has only 4 GB
+
+- **Evidence:** the old proposer needed 3.4 to 3.5 GB, so nothing else can use the GPU at that time.
+  The new one shows one picture at a time to need less, but this has not been measured.
+- **Next step:** watch the memory in the first real run. If it runs out, lower `propose.image_side`.
+
+Limits that are known and accepted for now are in the
+[README](README.md#known-limits).

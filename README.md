@@ -11,17 +11,20 @@ only been measured on simulated video, where cars scored best and several classe
 or missed. On the real drone clip, most bus and truck labels looked wrong. The numbers are in
 [docs/results.md](docs/results.md).
 
+[FEATURES.md](FEATURES.md) lists what works and how it was checked, [ISSUES.md](ISSUES.md) the open
+problems, and [WIP.md](WIP.md) the unfinished work.
+
 ## Architecture
 
 ![A video goes through class proposal, object detection, tracking and quality checks, a person corrects doubtful labels in CVAT, and the result is a COCO and YOLO dataset.](docs/architecture.svg)
 
-The second detector and the masks are written but not in the diagram, because they have only been
-tested with made-up models.
+The class check, the second detector and the masks are written but not in the diagram, because they
+have only been tested with made-up models.
 
 | Stage | What it does | Code in `src/perceptra/` |
 |---|---|---|
 | Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
-| Propose | A vision-language model suggests classes and writes them to a YAML file. `run` goes on without waiting for your approval and shows a warning. | `classes.py`, `models/qwen.py` |
+| Propose | A vision-language model looks at full frames and zoomed-in tiles, suggests classes and writes them to a YAML file. `run` goes on without waiting for your approval and shows a warning. **The tiles are new, tested only with made-up models and not yet scored.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
 | Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
 | Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
 | Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
@@ -29,6 +32,7 @@ tested with made-up models.
 | Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
 | Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
 | Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
+| Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. **Tested only with made-up models, not yet scored.** | `classcheck.py`, `duplicates.py` |
 | Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. **Tested only with made-up models.** | `second.py`, `models/owlv2.py`, `models/sam2.py` |
 
 `pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
@@ -190,7 +194,8 @@ uv run perceptra --config my_settings.yaml run data/raw
 ```
 
 If the GPU runs out of memory while classes are proposed, another program is probably using some of
-it. Close it, or set `propose: {image_side: 448}` in your own file.
+it. Close it, or set `propose: {image_side: 448}` in your own file. `class_check` has its own size,
+`crop_side`.
 
 The view decides the detection mode: full frame at eye level, tiles for high-angle and top-down
 clips, where objects are small. To use a different model, write a class with the small interface
