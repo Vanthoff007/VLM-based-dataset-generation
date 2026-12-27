@@ -1,29 +1,101 @@
 # Perceptra
 
-Perceptra turns ordinary video, filmed from any angle by a phone or a drone, into a COCO and
-YOLO dataset. Models that run on your own GPU propose the classes, find the objects and follow
-them through the clip. Every exported label can be traced back to its frame, its original
-timestamp and the exact model runs that made it.
+Perceptra turns ordinary video, filmed from any angle by a phone, a drone or a robot's camera, into
+a COCO and YOLO dataset. It is for people who train object detectors for robots and drones and do
+not want to draw every box by hand. Models that run on your own GPU propose the classes, find the
+objects and follow them through the clip. Every exported label can be traced back to its frame, its
+original timestamp and the exact model runs that made it.
 
-This is an early version. **Its labels are made by models. No person has checked them unless you
-review them yourself**, see [Checking and correcting labels](#checking-and-correcting-labels).
-Accuracy has only been measured on simulated video, see [docs/results.md](docs/results.md). On the
-real drone clip, most bus and truck labels looked wrong.
+**This is an early version, and its labels need checking before you train on them.** Accuracy has
+only been measured on simulated video, where cars scored best and several classes were often wrong
+or missed. On the real drone clip, most bus and truck labels looked wrong. The numbers are in
+[docs/results.md](docs/results.md).
 
-## What happens to a clip
+## Architecture
 
-| Stage | What it does | Default |
+```mermaid
+flowchart TB
+    video["Phone, drone or robot video"] --> run
+    airsim["AirSim recording"] --> run
+
+    subgraph run["perceptra run"]
+        direction TB
+        ingest["Ingest: frames and timestamps"] --> propose["Propose classes: Qwen3.5-4B"]
+        propose --> list["Class list, a YAML file you can edit and approve"]
+        list --> detect["Detect: LLMDet, with tiles for views from above"]
+        detect --> track["Track: BoT-SORT"]
+        track --> check["Check: passed or doubtful"]
+        check --> export["Export and validate"]
+    end
+
+    export --> dataset["COCO and YOLO dataset, provenance file, preview video"]
+    run <-->|every stage reads and writes| store[("Append-only record store: Parquet and DuckDB")]
+
+    subgraph review["Correction loop"]
+        direction TB
+        out["Review export: doubtful labels and a small sample"] --> cvat(["You correct them in CVAT"])
+        cvat --> back["Review import: writes a new dataset version"]
+    end
+
+    subgraph extra["Never run with real models"]
+        direction TB
+        second["Second detector: OWLv2"]
+        mask["Masks: SAM 2.1"]
+    end
+
+    store <--> review
+    store <-.-> extra
+    style extra stroke-dasharray: 5 5
+```
+
+The parts in the dashed group are written, but only tested with made-up models.
+
+| Stage | What it does | Code in `src/perceptra/` |
 |---|---|---|
-| Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash | PyAV, 10 frames per second |
-| Propose | A vision-language model suggests classes and writes them to a YAML file you can edit | Qwen3.5-4B in 4-bit |
-| Detect | Finds the classes from that file, on the full frame or on overlapping tiles plus the full frame | LLMDet base |
-| Track | Gives each object one identity within its class and corrects for camera motion | BoT-SORT |
-| Check | Marks each label as passed or doubtful, without changing it | Size against the cars, and boxes inside boxes (views from above only) |
-| Export | Writes COCO, YOLO, a provenance file and a preview video | All labels |
+| Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
+| Propose | A vision-language model suggests classes and writes them to a YAML file. `run` goes on without waiting for your approval and shows a warning. | `classes.py`, `models/qwen.py` |
+| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
+| Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
+| Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
+| Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
+| Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
+| Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
+| Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
+| Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. **Tested only with made-up models.** | `second.py`, `models/owlv2.py`, `models/sam2.py` |
 
-Stages exchange data only through an append-only store of Parquet files. A stage that has already
-run with the same input, model and settings is not run again. Only one large model is on the GPU
-at a time.
+`pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
+through the store (`store.py`), and nothing in it is ever overwritten. A stage that has already run
+with the same input, model and settings is not run again (`runs.py`). Only one large model is on the
+GPU at a time. [Known limits](#known-limits) lists what is not supported yet.
+
+## Tech stack
+
+Python 3.12 or later, on Linux with an NVIDIA GPU. The versions are those in [uv.lock](uv.lock). The
+exact model revisions are in [src/perceptra/default.yaml](src/perceptra/default.yaml).
+
+| Job | Tool or model | Version | Licence |
+|---|---|---|---|
+| Class proposals | [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) in 4-bit | pinned revision | Apache-2.0 |
+| Detection | [LLMDet base](https://huggingface.co/iSEE-Laboratory/llmdet_base) | pinned revision | Apache-2.0 |
+| Second detector (never run) | [OWLv2 base](https://huggingface.co/google/owlv2-base-patch16-ensemble), or [MM Grounding DINO tiny](https://huggingface.co/openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det) | pinned revision | Apache-2.0 |
+| Masks (never run) | [SAM 2.1 small](https://huggingface.co/facebook/sam2.1-hiera-small) | pinned revision | Apache-2.0 |
+| Running the models | PyTorch, torchvision | 2.16.0, 0.29.2 | BSD-3-Clause and other permissive licences |
+| | Transformers, Accelerate | 5.27.1, 1.16.0 | Apache-2.0 |
+| | bitsandbytes (4-bit) | 0.51.0 | MIT |
+| Tracking | trackers (BoT-SORT) | 2.7.1 | Apache-2.0 |
+| | supervision | 0.34.2 | MIT |
+| Reading and writing video | PyAV | 19.1.0 | BSD-3-Clause |
+| Images | OpenCV | 5.1.0.95 | Apache-2.0 |
+| | Pillow | 13.0.0 | MIT-CMU |
+| Numbers | NumPy | 2.5.5 | BSD-3-Clause and other permissive licences |
+| Record store | PyArrow (Parquet) | 27.0.0 | Apache-2.0 |
+| | DuckDB | 2.0.1 | MIT |
+| Settings and class lists | PyYAML | 6.0.5 | MIT |
+| Upload | huggingface_hub | 2.8.0 | Apache-2.0 |
+| Tests and lint | pytest, pytest-cov, Ruff | 9.2.0, 7.1.0, 0.17.8 | MIT |
+
+PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, under other
+licences. [THIRD_PARTY_LICENCES.md](THIRD_PARTY_LICENCES.md) explains this.
 
 ## Install
 
@@ -224,8 +296,3 @@ uv run pytest
 ```bash
 uv run ruff check
 ```
-
-## Third-party licences
-
-Dependencies and model weights are listed in
-[THIRD_PARTY_LICENCES.md](THIRD_PARTY_LICENCES.md).
