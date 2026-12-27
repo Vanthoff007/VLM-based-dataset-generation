@@ -10,19 +10,23 @@ from perceptra.tiling import Box
 CALLS = {"propose": 0, "detect": 0}
 
 
-class FakeProposer:
-    def __init__(self, settings):
-        pass
+class FakeModel:
+    """Sees a car in every picture."""
 
-    def propose(self, images, max_classes):
+    def __init__(self, settings):
         CALLS["propose"] += 1
-        return '[{"name": "car", "definition": "A car."}]', "the prompt"
+
+    def ask(self, image, prompt):
+        return '[{"name": "car", "definition": "A car."}]'
 
     def close(self):
         pass
 
 
-class FakeDetector(FakeProposer):
+class FakeDetector(FakeModel):
+    def __init__(self, settings):
+        pass
+
     def detect(self, images, prompts):
         CALLS["detect"] += len(images)
         found = []
@@ -41,7 +45,7 @@ def pipeline(tmp_path):
                     "classes": str(tmp_path / "classes")}
     cfg["sample_fps"] = None
     cfg["track"]["min_length"] = 2
-    return Pipeline(cfg, proposers={"qwen": FakeProposer}, detectors={"llmdet": FakeDetector})
+    return Pipeline(cfg, vlms={"qwen": FakeModel}, detectors={"llmdet": FakeDetector})
 
 
 def bright_square(i):
@@ -68,6 +72,20 @@ def test_editing_the_class_file_reruns_detection_but_not_the_proposal(pipeline, 
     assert second["labels"] == {"van": 8}
     assert CALLS["propose"] == 1
     assert second["dataset_version_id"] != first["dataset_version_id"]
+
+
+def test_proposing_again_replaces_only_a_list_no_person_has_touched(pipeline, tmp_path):
+    clip = write_video(tmp_path / "a.mp4", [i * 50 for i in range(8)], 128, 96, bright_square)
+    rec = pipeline.ingest(clip, "eye-level")
+    pipeline.propose(rec)
+    path = pipeline.class_file(rec)
+    pipeline.propose(rec, again=True)
+    assert len(list(path.parent.glob("*.bak"))) == 1
+    edited = path.read_text().replace("name: car", "name: van")
+    path.write_text(edited)
+    version = pipeline.propose(rec, again=True)
+    assert path.read_text() == edited and version["classes"][0]["name"] == "van"
+    assert len(list(path.parent.glob("*.bak"))) == 1
 
 
 def test_top_down_clips_are_tiled(pipeline, tmp_path):

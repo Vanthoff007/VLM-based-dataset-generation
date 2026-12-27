@@ -235,14 +235,14 @@ CHECKS = {f.__name__: f for f in (conflict, class_change, handover, short, flick
 
 
 def _not_examined(clip):
-    """Labels that no active check could say anything about, so that passing means nothing."""
+    """Ids of labels that no active check could say anything about: passing means nothing."""
     if set(clip.settings["use"]) - {"relative_size", "nested"}:
-        return 0
+        return set()
     if "nested" in clip.settings["use"] and clip.view in clip.settings["nested_views"]:
-        return 0
+        return set()
     covered = {rule["class"] for rule, _ in _usable_size_rules(clip)} \
         if "relative_size" in clip.settings["use"] else set()
-    return sum(a["class_name"] not in covered for a in clip.labels)
+    return {a["annotation_id"] for a in clip.labels if a["class_name"] not in covered}
 
 
 def check_labels(labels, detections, frames, view, settings):
@@ -260,22 +260,32 @@ def check_labels(labels, detections, frames, view, settings):
     return reasons
 
 
-def check_recording(labels, detections, frames, view, settings, run_id):
-    """One record per label, and the counts."""
+def check_recording(labels, detections, frames, view, settings, run_id, class_check=None):
+    """One record per label, and the counts.
+
+    `class_check` holds the records of the class check by label id. What it doubts is doubtful.
+    """
     reasons = check_labels(labels, detections, frames, view, settings)
+    looked_at = set()
+    for key, record in (class_check or {}).items():
+        if record["status"] != "not_checked":
+            looked_at.add(key)
+        if record["status"] == "doubtful":
+            reasons[key] += [{k: r[k] for k in ("check", "detail")} for r in record["reasons"]]
+    unseen = _not_examined(Clip(labels, detections, frames, view, settings)) - looked_at
     rows, per_class, by_check = [], defaultdict(Counter), Counter()
     for a in labels:
         why = reasons[a["annotation_id"]]
         status = "doubtful" if why else "passed"
         per_class[a["class_name"]][status] += 1
-        by_check.update(r["check"] for r in why)
+        by_check.update({r["check"] for r in why})
         rows.append({"check_id": new_id("chk"), "annotation_id": a["annotation_id"],
                      "recording_id": a["recording_id"], "run_id": run_id, "status": status,
                      "reasons": why})
     totals = Counter(r["status"] for r in rows)
     return rows, {
         "passed": totals["passed"], "doubtful": totals["doubtful"],
-        "not_examined": _not_examined(Clip(labels, detections, frames, view, settings)),
+        "not_examined": len(unseen),
         "doubtful_by_check": dict(by_check),
         "per_class": {name: {"passed": c["passed"], "doubtful": c["doubtful"]}
                       for name, c in sorted(per_class.items())},

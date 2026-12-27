@@ -8,13 +8,21 @@ from pathlib import Path
 import cv2
 
 from perceptra.airsim import import_airsim, is_airsim_folder
-from perceptra.classes import parse_proposal, register_classes, write_class_file
+from perceptra.asking import ask_all
+from perceptra.classcheck import (
+    CLASS_CHECK_LOGIC,
+    check_classes,
+    relabel_rows,
+    suggestions,
+)
+from perceptra.classes import made_by_person, register_classes, write_class_file
 from perceptra.detect import detect_recording
 from perceptra.export import export_dataset, validate_dataset
 from perceptra.ingest import check_view, ingest_video
 from perceptra.labels import current_labels
-from perceptra.models import DETECTORS, FAMILY, PROPOSERS, SEGMENTERS
+from perceptra.models import DETECTORS, FAMILY, SEGMENTERS, VLMS
 from perceptra.preview import write_preview
+from perceptra.propose import PROPOSE_LOGIC, propose_classes
 from perceptra.quality import CHECK_LOGIC, check_recording
 from perceptra.review import export_review, import_review
 from perceptra.runs import run_stage
@@ -23,17 +31,16 @@ from perceptra.store import Store
 from perceptra.track import TRACK_LOGIC, track_recording
 
 log = logging.getLogger("perceptra")
-GPU_STAGES = ("propose", "detect", "second_detect", "mask")
+GPU_STAGES = ("propose", "detect", "second_detect", "mask", "class_check")
 
 
 class Pipeline:
-    def __init__(self, cfg, proposers=PROPOSERS, detectors=DETECTORS,
-                 segmenters=SEGMENTERS):
+    def __init__(self, cfg, vlms=VLMS, detectors=DETECTORS, segmenters=SEGMENTERS):
         self.cfg = cfg
         self.work = Path(cfg["paths"]["work"])
         self.outputs = Path(cfg["paths"]["outputs"])
         self.store = Store(self.work / "store")
-        self._proposers, self._detectors = proposers, detectors
+        self._vlms, self._detectors = vlms, detectors
         self._segmenters = segmenters
         self._model_loaded = False
 
@@ -83,27 +90,34 @@ class Pipeline:
         name = Path(self.store.one("recordings", recording_id=recording_id)["file_name"]).stem
         return Path(self.cfg["paths"]["classes"]) / f"{name}_{recording_id}.yaml"
 
+    def _ask(self, questions, settings):
+        return ask_all(self.store, questions, settings, self.read,
+                       lambda: self._model(self._vlms, settings))
+
     def propose(self, recording_id, again=False):
-        """Make sure a class file exists, and return its current version."""
-        path, settings = self.class_file(recording_id), self.cfg["propose"]
+        """Make sure a class file exists, and return its current version.
+
+        `again` replaces a list that only the model has touched, never one a person has.
+        """
+        path = self.class_file(recording_id)
+        if path.exists() and again and made_by_person(self.store, recording_id, path):
+            log.warning("kept %s: a person edited or approved it. Move it away to get a new "
+                        "proposal", path)
+            again = False
         if path.exists() and not again:
             return register_classes(self.store, recording_id, path)
+        settings = {**self.cfg["propose"], "logic_version": PROPOSE_LOGIC}
+        view = self.store.one("recordings", recording_id=recording_id)["view"]
         frames = self.store.frames(recording_id, sampled_only=True)
-        n = min(settings["frames"], len(frames))
-        picked = [frames[int((k + 0.5) * len(frames) / n)] for k in range(n)]
 
         def work(_):
-            with self._model(self._proposers, settings) as model:
-                reply, prompt = model.propose([self.read(f) for f in picked],
-                                              settings["max_classes"])
-            return [], {"reply": reply, "prompt": prompt,
-                        "frames": [f["frame_id"] for f in picked]}
+            return [], propose_classes(lambda questions: self._ask(questions, settings), frames,
+                                       view, settings)[1]
 
         run = self._stage("propose", recording_id, work, settings)
-        classes = parse_proposal(run["stats"]["reply"], settings["max_classes"])
         if path.exists():
             path.rename(path.with_name(f"{path.name}.{run['run_id']}.bak"))
-        write_class_file(path, recording_id, classes)
+        write_class_file(path, recording_id, run["stats"]["classes"])
         return register_classes(self.store, recording_id, path, run["run_id"])
 
     def detect(self, recording_id, class_version):
@@ -133,20 +147,65 @@ class Pipeline:
         return self._stage("track", recording_id, work, settings, input_runs=[detect_run_id])
 
     def check(self, recording_id, track_run_id=None):
-        """Mark every label as passed or doubtful, in records of their own."""
+        """Mark every label as passed or doubtful, in records of their own.
+
+        If the class check has run on these tracks, what it doubts is doubtful here too.
+        """
         track_run = self._track_run(recording_id, track_run_id)
         detect_run_id = track_run["input_runs"][0]
         view = self.store.one("recordings", recording_id=recording_id)["view"]
         settings = {"model": "rules", **self.cfg["check"], "logic_version": CHECK_LOGIC}
+        asked = self._class_check_run(track_run)
 
         def work(run_id):
             return check_recording(self.store.annotations(track_run["run_id"]),
                                    self.store.annotations(detect_run_id),
                                    self.store.frames(recording_id, sampled_only=True), view,
-                                   settings, run_id)
+                                   settings, run_id,
+                                   self.store.checks(asked["run_id"]) if asked else None)
 
         return self._stage("check", recording_id, work, settings, table="quality_checks",
-                           input_runs=[track_run["run_id"], detect_run_id])
+                           input_runs=[track_run["run_id"], detect_run_id,
+                                       *([asked["run_id"]] if asked else [])])
+
+    def _class_check_run(self, track_run):
+        """The newest class check of these tracks, if there is one."""
+        found = [r for r in self.store.rows("runs", stage="class_check",
+                                            recording_id=track_run["recording_id"])
+                 if r["input_runs"][0] == track_run["run_id"]]
+        return found[-1] if found else None
+
+    def check_classes(self, recording_id, track_run_id=None):
+        """Ask a vision-language model what each tracked object is. Labels stay as they are."""
+        track_run = self._track_run(recording_id, track_run_id)
+        detect_run = self.store.one("runs", run_id=track_run["input_runs"][0])
+        classes = self.store.one("class_versions", class_version_id=detect_run["settings"][
+            "class_version_id"])["classes"]
+        settings = {k: v for k, v in self.cfg["class_check"].items()
+                    if k not in ("in_run", "apply")} | {"logic_version": CLASS_CHECK_LOGIC}
+        view = self.store.one("recordings", recording_id=recording_id)["view"]
+        labels, reviews = current_labels(self.store, track_run["run_id"])
+        frames = self.store.frames(recording_id, sampled_only=True)
+
+        def work(run_id):
+            return check_classes(lambda questions: self._ask(questions, settings), labels, frames,
+                                 self.read, classes, view, settings, run_id)
+
+        return self._stage("class_check", recording_id, work, settings, table="quality_checks",
+                           input_runs=[track_run["run_id"], *reviews])
+
+    def relabel(self, recording_id, track_run_id):
+        """Store copies of labels with the class that the class check suggests."""
+        asked = self.check_classes(recording_id, track_run_id)
+        labels, reviews = current_labels(self.store, track_run_id)
+        same = self.cfg["class_check"]["duplicate_iou"]
+
+        def work(run_id):
+            return relabel_rows(labels, suggestions(asked), same, run_id)
+
+        return self._stage("relabel", recording_id, work,
+                           {"model": "suggestions", "same_iou": same},
+                           input_runs=[track_run_id, asked["run_id"], *reviews])
 
     def cross_check(self, recording_id):
         """Compare the labels with a second detector. Recorded only; exports do not use it."""
@@ -224,8 +283,11 @@ class Pipeline:
         track_run_id = self._track_run(recording_id, track_run_id)["run_id"]
         check_run_id = self.check(recording_id, track_run_id)["run_id"] \
             if settings["labels"] == "passed" else None
+        relabel_run_id = self.relabel(recording_id, track_run_id)["run_id"] \
+            if self.cfg["class_check"]["apply"] else None
         return export_dataset(recording_id, self.store, self.work, self.outputs / "datasets",
-                              track_run_id=track_run_id, check_run_id=check_run_id, **settings)
+                              track_run_id=track_run_id, check_run_id=check_run_id,
+                              relabel_run_id=relabel_run_id, **settings)
 
     def finish(self, recording_id, track_run_id=None, labels=None):
         """Export a dataset version, draw its preview and check its files."""
@@ -258,6 +320,8 @@ class Pipeline:
             log.warning("class list not approved yet: check %s", self.class_file(recording_id))
         detect_run = self.detect(recording_id, class_version)
         track_run = self.track(recording_id, detect_run["run_id"])
+        if self.cfg["class_check"]["in_run"]:
+            self.check_classes(recording_id, track_run["run_id"])
         quality = self.check(recording_id, track_run["run_id"])["stats"]
         return {
             "recording_id": recording_id, "class_file": self.class_file(recording_id),

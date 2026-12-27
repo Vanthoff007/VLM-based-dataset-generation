@@ -18,9 +18,9 @@ os.environ.setdefault("USE_HUB_KERNELS", "NO")
 os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
 
 
-class ClassProposer(Protocol):
-    def propose(self, images: list[np.ndarray], max_classes: int) -> tuple[str, str]:
-        """Look at BGR images; return the raw reply and the prompt that was used."""
+class VisionLanguageModel(Protocol):
+    def ask(self, image: np.ndarray, prompt: str) -> str:
+        """Look at one BGR image and return the raw reply to the prompt."""
 
     def close(self) -> None: ...
 
@@ -40,9 +40,9 @@ class Segmenter(Protocol):
 
 
 def _qwen(settings):
-    from perceptra.models.qwen import QwenProposer
+    from perceptra.models.qwen import QwenModel
 
-    return QwenProposer(settings)
+    return QwenModel(settings)
 
 
 def _llmdet(settings):
@@ -63,7 +63,7 @@ def _sam2(settings):
     return Sam2Segmenter(settings)
 
 
-PROPOSERS = {"qwen": _qwen}
+VLMS = {"qwen": _qwen}
 # MM Grounding DINO has the architecture LLMDet was fine-tuned from, so one class loads both.
 DETECTORS = {"llmdet": _llmdet, "mm_grounding_dino": _llmdet, "owlv2": _owlv2}
 SEGMENTERS = {"sam2": _sam2}

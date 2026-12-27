@@ -12,10 +12,41 @@ propose:
   weights: Qwen/Qwen3.5-4B
   revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
   quantise_4bit: true
-  frames: 4              # sample frames shown to the model, spread over the clip
-  image_side: 512        # longer side of each sample frame; 6 frames of 640 overflow 4 GB
-  max_classes: 12
-  max_new_tokens: 900
+  max_new_tokens: 400
+  save_every: 10         # answers are stored in groups of this many; an interruption loses no more
+  # The model sees one picture at a time, which keeps GPU memory low: some full frames, and
+  # overlapping tiles cut from others, so that small objects are not lost. Not yet scored.
+  image_side: 512        # longer side of each picture; larger tiles and frames are shrunk to it
+  tile_overlap: 0.2
+  by_view:               # frames are spread over the clip; tile_share is the side of a tile as a
+                         # share of the frame's longer side: 0.4 gives 6 tiles for a 16:9 frame
+    eye-level: {full_frames: 4, tiled_frames: 4, tile_share: 0.5}
+    high-angle: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+    top-down: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+    unknown: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+  min_frames: 2          # a class seen in fewer different frames is left out
+  max_classes: 10        # the classes seen in the most frames are kept
+  scene: null            # name of a starter list below, such as road; null uses none
+  starter: confirm       # confirm: add a starter class only if the model says it sees it;
+                         # add_all: add the whole list without looking
+  starter_lists:
+    - scene: road
+      classes:
+        - {name: person, definition: "a human, on foot or riding"}
+        - {name: car, definition: "a four-wheeled passenger vehicle, including a taxi"}
+        - {name: van, definition: "a box-shaped vehicle, larger than a car and smaller than a bus"}
+        - {name: truck, definition: "a large vehicle with a cargo area"}
+        - {name: bus, definition: "a large vehicle that carries many passengers"}
+        - {name: motorcycle, definition: "a two-wheeled vehicle with an engine"}
+        - {name: bicycle, definition: "a two-wheeled vehicle moved by pedals"}
+  synonyms:              # names on the right are merged into the name on the left
+    - {name: person, also: [pedestrian, people, human, man, woman, child, rider, cyclist]}
+    - {name: car, also: [automobile, sedan, suv, hatchback, taxi, cab]}
+    - {name: van, also: [minivan]}
+    - {name: truck, also: [lorry, semi truck, box truck, flatbed truck, pickup truck, pickup]}
+    - {name: bus, also: [coach, minibus, school bus]}
+    - {name: motorcycle, also: [motorbike, scooter, motor scooter, moped]}
+    - {name: bicycle, also: [bike, pushbike]}
 
 detect:
   model: llmdet
@@ -70,6 +101,34 @@ check:                   # marks labels as passed or doubtful; never changes a l
   nested_views: [high-angle, top-down]  # seen from above, objects rarely hide each other
   static_classes: [bus, truck]
   static_move: 0.1       # movement below this share of the object's own size is none
+
+class_check:             # asks a vision-language model what each tracked object is, with
+                         # `check-classes`; it marks tracks as doubtful. Not yet scored.
+  in_run: false          # true makes it part of every `run`
+  apply: false           # true exports the suggested class in place of the label, as new records;
+                         # labels a person has reviewed are never changed
+  model: qwen
+  weights: Qwen/Qwen3.5-4B
+  revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  quantise_4bit: true
+  max_new_tokens: 40
+  save_every: 10         # answers are stored in groups of this many; an interruption loses no more
+  crops: 3               # crops per track, from different parts of its time; the majority counts
+  min_side: 32           # objects with a shorter side below this many pixels are not checked
+  edge_margin: 3         # pixels from the frame edge at which an object counts as cut off
+  candidates: 5          # the sharpest of this many largest boxes is taken
+  context: 0.25          # surroundings shown on each side, as a share of the box
+  crop_side: 384         # longer side of the picture shown; smaller crops are enlarged to it
+  seed: 7                # fixes the order in which the options are listed
+  duplicate_iou: 0.5     # overlap at which two tracks cover the same object in a frame
+  duplicate_share: 0.5   # share of the shorter track in which they must do so
+  duplicate_frames: 3    # and at least this many frames
+  duplicate_gap: 10      # gaps in a track up to this many frames are filled in for this
+  separate_objects:      # overlapping boxes of these classes are two objects, not duplicates
+    - [person, motorcycle]
+    - [person, bicycle]
+    - [pedestrian, motorcycle]
+    - [pedestrian, bicycle]
 
 export:
   val_fraction: 0.2      # the last part of the clip, never a random mix of frames

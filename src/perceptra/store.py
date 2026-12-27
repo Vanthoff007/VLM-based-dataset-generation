@@ -19,7 +19,7 @@ S, F, I, B = pa.string(), pa.float64(), pa.int64(), pa.bool_()
 
 # Columns listed in JSON_COLUMNS hold structured values, stored as JSON text.
 JSON_COLUMNS = {"settings", "prompts", "metadata", "classes", "input_runs", "mask", "stats",
-                "reasons"}
+                "reasons", "picture"}
 SCHEMAS = {
     "recordings": {
         "recording_id": S, "file_name": S, "file_sha256": S, "source": S, "simulated": B,
@@ -48,6 +48,11 @@ SCHEMAS = {
     "quality_checks": {
         "check_id": S, "annotation_id": S, "recording_id": S, "run_id": S, "status": S,
         "reasons": S,
+    },
+    "answers": {
+        "answer_id": S, "recording_id": S, "question_key": S, "purpose": S, "model": S,
+        "revision": S, "prompt": S, "reply": S, "picture": S, "track_id": I, "annotation_id": S,
+        "duration_s": F,
     },
     "dataset_versions": {
         "dataset_version_id": S, "recording_id": S, "run_id": S, "track_run_id": S,

@@ -1,6 +1,12 @@
 import pytest
 
-from perceptra.classes import parse_proposal, read_class_file, register_classes, write_class_file
+from perceptra.classes import (
+    made_by_person,
+    parse_proposal,
+    read_class_file,
+    register_classes,
+    write_class_file,
+)
 
 REPLY = """Here you go:
 ```json
@@ -63,3 +69,29 @@ def test_bad_edits_are_explained(tmp_path, text, problem):
     path.write_text(text)
     with pytest.raises(ValueError, match=problem):
         read_class_file(path)
+
+
+SEEN = {"name": "car", "definition": "A car.", "source": "both",
+        "support": {"tiles": 4, "frames": 3}}
+
+
+def test_source_and_support_are_kept_but_do_not_change_the_version(tmp_path, store):
+    path = tmp_path / "c.yaml"
+    write_class_file(path, "rec_1", [SEEN])
+    assert read_class_file(path)["classes"] == [SEEN]
+    first = register_classes(store, "rec_1", path, "run_1")
+    write_class_file(path, "rec_1", [{"name": "car", "definition": "A car."}])
+    assert register_classes(store, "rec_1", path)["class_version_id"] == first["class_version_id"]
+
+
+def test_edited_or_approved_files_count_as_made_by_a_person(tmp_path, store):
+    path = tmp_path / "c.yaml"
+    write_class_file(path, "rec_1", [SEEN])
+    register_classes(store, "rec_1", path, "run_1")
+    assert not made_by_person(store, "rec_1", path)
+    text = path.read_text()
+    for old, new in (("name: car", "name: van"), ("approved: false", "approved: true")):
+        path.write_text(text.replace(old, new))
+        assert made_by_person(store, "rec_1", path)
+        register_classes(store, "rec_1", path)
+        assert made_by_person(store, "rec_1", path)

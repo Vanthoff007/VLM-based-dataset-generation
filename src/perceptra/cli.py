@@ -118,6 +118,21 @@ def cmd_check(pipe, args):
     return 0
 
 
+def cmd_check_classes(pipe, args):
+    stats = pipe.check_classes(args.recording)["stats"]
+    print(f"passed {stats['passed']}, doubtful {stats['doubtful']}, not checked "
+          f"{stats['not_checked']} labels; {stats['questions']} crops shown, "
+          f"{stats['unreadable']} answers unreadable")
+    for t in stats["tracks"]:
+        if t["suggested"] or t["duplicate_of"] is not None:
+            print(f"  track {t['track_id']}: {t['class_name']}, looks like "
+                  f"{t['suggested'] or t['verdict']}"
+                  + (f", same object as track {t['duplicate_of']}"
+                     if t["duplicate_of"] is not None else ""))
+    print("No label was changed. `check`, `export --labels passed` and `review-export` now use this.")
+    return 0
+
+
 def cmd_export(pipe, args):
     return int(not show(pipe.finish(args.recording, labels=args.labels),
                         ("dataset", "preview", "labels")))
@@ -227,11 +242,15 @@ def build_parser():
         sub.add_argument("clips", nargs="+", help="video files, AirSim folders, or a folder of them")
         sub.add_argument("--view", choices=VIEWS, help="overrides the tag in clips.yaml")
         sub.add_argument("--propose-again", action="store_true",
-                         help="replace the class file; the old one is kept as a .bak file")
+                         help="replace a class file no person has edited or approved; "
+                              "the old one is kept as a .bak file")
         if name == "run":
             sub.add_argument("--upload", action="store_true",
                              help="send each checked dataset to a private Hugging Face repository")
     sub = command("check", cmd_check, "Mark the labels of a recording as passed or doubtful")
+    sub.add_argument("recording")
+    sub = command("check-classes", cmd_check_classes,
+                  "Ask a vision-language model what each tracked object is")
     sub.add_argument("recording")
     sub = command("export", cmd_export, "Write a dataset version from the stored labels")
     sub.add_argument("recording")

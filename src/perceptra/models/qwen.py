@@ -1,4 +1,4 @@
-"""Class proposals from a Qwen vision-language model, optionally in 4-bit."""
+"""Answers about pictures from a Qwen vision-language model, optionally in 4-bit."""
 
 import cv2
 import torch
@@ -6,21 +6,8 @@ from PIL import Image
 
 from perceptra.models import release_gpu
 
-PROMPT = """These {count} images are frames from one video. List the kinds of physical objects \
-that a robot's object detector should learn from this video.
 
-Rules:
-- Only include objects you can actually see and that can be counted and boxed one by one.
-- Leave out surfaces and regions such as road, sky, grass, wall, building or shadow.
-- Use short, common, singular English names, such as "car" or "traffic light".
-- Do not list parts of an object you already list, and do not list two names for one thing.
-- Start with the most frequent object. Give at most {max_classes}.
-
-Answer only with a JSON list like this:
-[{{"name": "...", "definition": "one short sentence saying what counts"}}]"""
-
-
-class QwenProposer:
+class QwenModel:
     def __init__(self, settings):
         from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
 
@@ -39,10 +26,9 @@ class QwenProposer:
         ).eval()
 
     @torch.inference_mode()
-    def propose(self, images, max_classes):
-        prompt = PROMPT.format(count=len(images), max_classes=max_classes)
-        content = [{"type": "image", "image": self._shrink(image)} for image in images]
-        content.append({"type": "text", "text": prompt})
+    def ask(self, image, prompt):
+        shown = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        content = [{"type": "image", "image": shown}, {"type": "text", "text": prompt}]
         inputs = self.processor.apply_chat_template(
             [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=True,
             return_dict=True, return_tensors="pt", enable_thinking=False,
@@ -50,17 +36,9 @@ class QwenProposer:
         out = self.model.generate(
             **inputs, max_new_tokens=self.settings["max_new_tokens"], do_sample=False
         )
-        reply = self.processor.batch_decode(
+        return self.processor.batch_decode(
             out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True
         )[0]
-        return reply, prompt
-
-    def _shrink(self, image):
-        h, w = image.shape[:2]
-        scale = min(1.0, self.settings["image_side"] / max(h, w))
-        small = cv2.resize(image, (round(w * scale), round(h * scale)),
-                           interpolation=cv2.INTER_AREA)
-        return Image.fromarray(cv2.cvtColor(small, cv2.COLOR_BGR2RGB))
 
     def close(self):
         self.model = None

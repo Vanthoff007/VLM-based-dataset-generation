@@ -83,6 +83,12 @@ def _write_split(folder, split, frames, labels_of, categories, work, version_id,
     return index
 
 
+def _with_suggestions(store, found, relabel_run_id):
+    """The labels with those of the relabel run in place of the ones they were made from."""
+    new = {a["parent_id"]: a for a in store.annotations(relabel_run_id)}
+    return [new.get(a["annotation_id"], a) for a in found]
+
+
 def _select(store, track_run, labels, check_run_id):
     """The labels to export by the chosen rule, how many it leaves out, and the runs behind them.
 
@@ -108,7 +114,7 @@ def _select(store, track_run, labels, check_run_id):
 
 
 def export_dataset(recording_id, store, work, out, val_fraction, min_side, track_run_id=None,
-                   labels="all", check_run_id=None):
+                   labels="all", check_run_id=None, relabel_run_id=None):
     """Write a dataset version. The same input and settings always give the same version."""
     if not 0 <= val_fraction < 1:
         raise ValueError("val_fraction must be at least 0 and below 1")
@@ -121,6 +127,11 @@ def export_dataset(recording_id, store, work, out, val_fraction, min_side, track
                         class_version_id=detect_run["settings"]["class_version_id"])
     # Only choices that differ from the default enter the key, so older version ids stay valid.
     selected, left_out, runs, choice = _select(store, track_run, labels, check_run_id)
+    if relabel_run_id:
+        selected = _with_suggestions(store, selected, relabel_run_id)
+        relabel_run = store.one("runs", run_id=relabel_run_id)
+        runs = [*runs, relabel_run, store.one("runs", run_id=relabel_run["input_runs"][1])]
+        choice = {**choice, "relabel": relabel_run_id}
     settings = {"val_fraction": val_fraction, "min_side": min_side}
     version_id = "ds_" + key_of(track_run=track_run["run_id"], settings=settings, **choice)[:12]
     folder = out / version_id

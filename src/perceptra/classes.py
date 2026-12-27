@@ -8,14 +8,17 @@ import yaml
 
 from perceptra.runs import key_of
 
+INFORMATION = ("source", "support")  # fields that do not define the class
 HEADER = """\
 # Classes for recording {recording_id}, proposed by a model. Please check them.
 # Edit, add or remove classes, set approved to true, and run the same command again.
 # Optional per class: "prompt", the words given to the detector if they differ from the name.
+# "source" and "support" only inform you: whether the model named the class itself, it came from
+# the starter list, or both; and in how many zoomed-in tiles and different frames it was seen.
 """
 
 
-def _clean_name(name):
+def clean_name(name):
     # The detector prompt separates classes with full stops, so names may not contain any.
     return re.sub(r"[^\w\- ]+|_", " ", str(name)).strip().lower().replace("  ", " ")
 
@@ -31,7 +34,7 @@ def parse_proposal(reply, max_classes):
             continue
         if not isinstance(item, dict) or not isinstance(item.get("name"), str):
             continue
-        name = _clean_name(item["name"])
+        name = clean_name(item["name"])
         if name and name not in seen:
             seen.add(name)
             definition = " ".join(str(item.get("definition", "")).split())
@@ -58,23 +61,38 @@ def read_class_file(path):
         raise ValueError(f"{path.name} needs at least one class")
     classes, seen = [], set()
     for entry in data["classes"]:
-        if not isinstance(entry, dict) or not _clean_name(entry.get("name") or ""):
+        if not isinstance(entry, dict) or not clean_name(entry.get("name") or ""):
             raise ValueError(f"{path.name}: every class needs a name, but found {entry!r}")
-        name = _clean_name(entry["name"])
+        name = clean_name(entry["name"])
         if name in seen:
             raise ValueError(f"{path.name} lists {name!r} twice")
         seen.add(name)
         item = {"name": name, "definition": str(entry.get("definition") or "")}
         if entry.get("prompt"):
-            item["prompt"] = _clean_name(entry["prompt"])
+            item["prompt"] = clean_name(entry["prompt"])
+        item |= {k: entry[k] for k in INFORMATION if entry.get(k)}
         classes.append(item)
     return {"approved": bool(data.get("approved", False)), "classes": classes}
+
+
+def _version_id(recording_id, content):
+    """The same classes always give the same id, however they were found."""
+    plain = [{k: v for k, v in c.items() if k not in INFORMATION} for c in content["classes"]]
+    return "cls_" + key_of(recording_id=recording_id, approved=content["approved"],
+                           classes=plain)[:12]
+
+
+def made_by_person(store, recording_id, path):
+    """Whether a person approved or edited the file, so that it must not be replaced."""
+    content = read_class_file(path)
+    known = store.rows("class_versions", class_version_id=_version_id(recording_id, content))
+    return content["approved"] or not known or known[0]["origin"] != "model"
 
 
 def register_classes(store, recording_id, path, run_id=None):
     """Store the file's current content as a version, unless that version is known already."""
     content = read_class_file(path)
-    version_id = "cls_" + key_of(recording_id=recording_id, **content)[:12]
+    version_id = _version_id(recording_id, content)
     known = store.rows("class_versions", class_version_id=version_id)
     if known:
         return known[0]
