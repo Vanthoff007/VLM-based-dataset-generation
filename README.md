@@ -13,62 +13,7 @@ or missed. On the real drone clip, most bus and truck labels looked wrong. The n
 
 ## Architecture
 
-```mermaid
----
-config:
-  theme: base
-  themeVariables:
-    fontSize: 15px
-    lineColor: "#64748b"
-  flowchart:
-    wrappingWidth: 700
-    nodeSpacing: 35
-    rankSpacing: 35
----
-flowchart TB
-  subgraph all["Every stage reads from and adds to one record store (Parquet and DuckDB). Nothing is overwritten."]
-    direction TB
-    subgraph label["Label the video"]
-        direction LR
-        video(["<b>Video</b><br/>phone, drone,<br/>robot or AirSim"])
-        ingest["<b>1. Ingest</b><br/>frames, timestamps<br/><i>PyAV</i>"]
-        propose["<b>2. Propose classes</b><br/>list you can edit<br/><i>Qwen3.5-4B</i>"]
-        detect["<b>3. Detect</b><br/>boxes per frame<br/><i>LLMDet base</i>"]
-        video --> ingest --> propose --> detect
-    end
-
-    subgraph build["Build the dataset"]
-        direction LR
-        track["<b>4. Track</b><br/>one ID per object<br/><i>BoT-SORT</i>"]
-        check["<b>5. Check</b><br/>passed or doubtful<br/><i>size and overlap</i>"]
-        export["<b>6. Export</b><br/>validated files<br/><i>COCO and YOLO</i>"]
-        dataset(["<b>Dataset</b><br/>images, labels,<br/>provenance"])
-        track --> check --> export --> dataset
-    end
-
-    subgraph fix["Correct doubtful labels"]
-        direction LR
-        out["<b>Review export</b><br/>doubtful labels<br/>and a sample"]
-        cvat["<b>CVAT</b><br/>a person corrects<br/>the labels"]
-        back["<b>Review import</b><br/>corrections become<br/>new records"]
-        newset(["<b>New dataset<br/>version</b>"])
-        out --> cvat --> back --> newset
-    end
-
-    label --> build --> fix
-  end
-
-  classDef io fill:#dbeafe,stroke:#2563eb,color:#0f172a
-  classDef step fill:#ffffff,stroke:#94a3b8,color:#0f172a
-  classDef human fill:#fef3c7,stroke:#d97706,color:#0f172a
-  classDef data fill:#f0fdf4,stroke:#16a34a,color:#0f172a
-  classDef group fill:#f1f5f9,stroke:#cbd5e1,color:#0f172a
-  class video,dataset,newset io
-  class ingest,propose,detect,track,check,export,out,back step
-  class cvat human
-  class all data
-  class label,build,fix group
-```
+![A video goes through class proposal, object detection, tracking and quality checks, a person corrects doubtful labels in CVAT, and the result is a COCO and YOLO dataset.](docs/architecture.svg)
 
 The second detector and the masks are written but not in the diagram, because they have only been
 tested with made-up models.
