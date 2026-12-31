@@ -20,6 +20,8 @@ Answers are stored in small groups, so an interrupted round goes on where it sto
 2. Write the scoring command. **Nothing of it exists yet.**
 3. Run the comparison below, then decide which settings become the default.
 4. Describe both improvements in `docs/quality.md` and `docs/results.md`, with the numbers.
+5. [Search for new benchmark data](#search-for-new-benchmark-data), to test on footage that was never
+   used for tuning.
 
 ## The paused AirSim comparison
 
@@ -44,10 +46,36 @@ To finish the fixed-list part, first [download its data](#data-to-download-first
 uv run perceptra --config outputs/fixed_road/settings.yaml run data/airsim/clips/drone_angled
 ```
 
-## Second AirSim recording
+## Search for new benchmark data
 
-Requested, not arrived yet. It shows a **different street** from the first scene. **Use it only for
-testing, never for tuning.**
+**Status: not started.** No second AirSim scene is coming soon, so another test is needed: real footage
+with labels made by people, never used for tuning. It would also show results on real video.
+
+Look for phone and drone views, road classes (person, car, van, truck, bus, motorcycle, bicycle),
+tracks if possible, a download small enough for a laptop with little free disk, and a licence that
+allows publishing scores.
+
+First candidates, from a survey on 27 December 2026. **None is downloaded or tested, and every licence
+still has to be confirmed at the source.**
+
+| Dataset | View | Size | Licence as listed | Notes |
+|---|---|---|---|---|
+| **AU-AIR** (first pick) | Drone | about 2.2 GB | CC BY | All road classes |
+| Songdo Vision, test part | Drone, 140 to 150 m up | about 3.2 GB | CC BY 4.0 | Vans counted as cars, no people |
+| VisDrone MOT, validation | Drone | about 1.5 GB | Unclear | Publish scores only, never its images |
+| BDD100K MOT, validation, a few clips | Car dashcam | not checked | Non-commercial | Publish scores only, never its images |
+| MAVREC | Phone and drone | unknown | CC BY 4.0 | Needs a Hugging Face login |
+
+**Next step:** confirm the licence, size and class mapping of AU-AIR, then write an importer.
+
+## Out of reach for now: second AirSim recording
+
+**Not expected soon (27 December 2026).** The description stays here so that it can be picked up later.
+The three AirSim clips of the first scene are not affected: they are in the private Hugging Face
+dataset and stay the first test for both improvements.
+
+The recording would show a **different street** from the first scene. **Use it only for testing, never
+for tuning.**
 
 | Clip | Length | Camera | What it tests |
 |---|---|---|---|
@@ -56,7 +84,7 @@ testing, never for tuning.**
 | 3. Phone | about 30 s | Eye level, walking pace | Small and partly hidden objects |
 | 4. Optional | as the first phone clip | The first phone path again, under an overcast sky | Different light |
 
-- Clips 1 to 3 together should show about six each of trucks, buses, vans, motorcycles and bicycles.
+- Clips 1 to 3 together would show about six each of trucks, buses, vans, motorcycles and bicycles.
 - The format is the same as for the first recording
   ([docs/airsim_recording.md](docs/airsim_recording.md)). If possible, riders are listed as people,
   separate from their bikes.

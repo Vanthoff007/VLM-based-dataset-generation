@@ -22,8 +22,11 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 
 - **Evidence:** real clips were only judged by eye, by an AI assistant, on samples. The accuracy on
   real video is unknown.
+- **No unseen test:** a second AirSim scene is not expected soon. Until other data exists, results
+  tuned on the first AirSim scene cannot be tested on footage that was never used for tuning.
 - **Next step:** label about 20 frames per real clip with `pick-frames`, without looking at the
-  model's labels first, and run `eval`.
+  model's labels first, and run `eval`. Also find real footage that people have already labelled
+  ([WIP.md](WIP.md#search-for-new-benchmark-data)).
 
 ## 4. Small objects
 
