@@ -56,6 +56,33 @@ fixed list is better.
 
 The share of all labels that are right rose from 75% (1,906 of 2,554) to 80% (1,983 of 2,476).
 
+### Asking a model what each object is
+
+`check-classes` doubted 43 of 56 wrong tracks and 3 of 72 right ones. Without the doubtful labels:
+
+| All classes, precision / recall | Before | Without doubtful labels |
+|---|---|---|
+| Eye level | 0.75 / 0.49 | 0.83 / 0.48 |
+| High angle | 0.72 / 0.70 | 0.81 / 0.69 |
+| Top-down | 0.48 / 0.31 | 0.63 / 0.31 |
+
+It is off by default. All numbers, and what got worse, are in
+[quality.md](quality.md#asking-a-model-what-each-object-is).
+
+## Fewer near-identical frames
+
+`export.thin` leaves out frames that hardly differ from the last exported one, by the change in the
+picture and the movement of the objects. The limits were set before looking at these counts. Frames,
+labels and tracks stay in the store.
+
+| Clip | Frames | Exported |
+|---|---|---|
+| Eye level | 250 | 191 |
+| High angle | 250 | 101 |
+| Top-down | 250 | 88 |
+
+It is **off by default**: whether a model trains as well on fewer frames has not been measured yet.
+
 ## Two real clips, judged by eye
 
 These clips have no ground truth. An AI assistant, not a person, looked at samples and called each

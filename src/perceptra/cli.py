@@ -11,11 +11,13 @@ from huggingface_hub import HfApi
 
 from perceptra.airsim import is_airsim_folder
 from perceptra.config import load_config
-from perceptra.evaluate import evaluate_recordings, format_report, pick_frames
+from perceptra.evaluate import SIMULATED, evaluate_recordings, format_report, pick_frames
 from perceptra.export import SELECTIONS, trace, validate_dataset
 from perceptra.hub import plan_upload, signed_in_user, upload
 from perceptra.ingest import VIEWS
 from perceptra.pipeline import Pipeline
+from perceptra.scorecheck import format_check_report, score_class_check
+from perceptra.trial import SOURCES, format_scores, score_held_out, training_samples, write_report
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".ogv"}
 
@@ -219,6 +221,45 @@ def cmd_eval(pipe, args):
     return 0
 
 
+def cmd_score_checks(pipe, args):
+    """Score stored class checks. Nothing is asked again, so this needs no GPU."""
+    reports = []
+    for recording_id in args.recordings:
+        run = pipe.store.one("runs", stage="class_check", recording_id=recording_id)
+        reports.append(score_class_check(pipe.store, run, args.mapping, pipe.cfg["eval"]["iou"]))
+        print(SIMULATED)
+        print(format_check_report(reports[-1]) + "\n")
+    if args.json:
+        Path(args.json).write_text(json.dumps(reports, indent=2))
+    return 0
+
+
+def cmd_train(pipe, args):
+    """Train the small detector on part of each simulated clip and score it on another part."""
+    from perceptra.models.rfdetr import RfDetrDetector
+    from perceptra.train import train_detector
+
+    settings, out = pipe.cfg["train"], pipe.outputs / "models" / args.name
+    samples, names, frames = training_samples(pipe, args.recordings, args.labels, args.mapping,
+                                              args.thin)
+    only = ("model", "train_share", "gap_share", "lowest_score", "report_score")
+    done = train_detector(samples, names, {k: v for k, v in settings.items() if k not in only},
+                          out)
+    detector = RfDetrDetector({**settings, "weights": str(out), "revision": None,
+                               "score": settings["lowest_score"]})
+    try:
+        scores = score_held_out(pipe, detector, names, args.recordings)
+    finally:
+        detector.close()
+    print(SIMULATED)
+    print(f"labels: {args.labels}, frames trained on: {frames}, {done['steps']} steps in "
+          f"{done['seconds'] / 60:.0f} min, peak GPU memory {done['peak_vram_mb']} MiB\n")
+    print(format_scores(scores))
+    write_report(out, {"labels": args.labels, "thin": args.thin, "frames": frames,
+                       "scores": scores})
+    return 0
+
+
 def dataset_id(text):
     """Accept outputs/datasets/ds_... as printed by `run`, or only its last part."""
     return Path(text).name
@@ -291,6 +332,20 @@ def build_parser():
     sub.add_argument("--mapping", default="class_mapping.yaml",
                      help="editable file linking proposed names to ground-truth names")
     sub.add_argument("--json", help="also write the full report to this file")
+    sub = command("score-checks", cmd_score_checks,
+                  "Score stored class checks against simulated ground truth")
+    sub.add_argument("recordings", nargs="+")
+    sub.add_argument("--mapping", default="class_mapping.yaml",
+                     help="editable file linking proposed names to ground-truth names")
+    sub.add_argument("--json", help="also write the full report, track by track, to this file")
+    sub = command("train", cmd_train, "Train a small detector on part of each simulated clip and "
+                  "score it on exact labels of another part")
+    sub.add_argument("name", help="folder for the model, below outputs/models")
+    sub.add_argument("recordings", nargs="+")
+    sub.add_argument("--labels", choices=SOURCES, default="ours")
+    sub.add_argument("--thin", action="store_true", help="leave out frames that look alike")
+    sub.add_argument("--mapping", default="class_mapping.yaml",
+                     help="editable file linking proposed names to ground-truth names")
     return parser
 
 

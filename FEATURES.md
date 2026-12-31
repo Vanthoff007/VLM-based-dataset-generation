@@ -19,6 +19,10 @@ A real run shows that a feature works, not that its labels are right.
 | Write COCO, YOLO, provenance and a preview video, then validate | `run`, `export`, `validate` | `export.py`, `preview.py` | Unit tests, real run |
 | Trace a label to its frame, time and model runs | `trace` | `export.py` | Unit tests |
 | Score labels per class and view | `eval` | `evaluate.py` | Unit tests, used on the AirSim clips |
+| Ask Qwen what each tracked object is, and mark disagreements and duplicates as doubtful. Only on request; `class_check.in_run` is off | `check-classes` | `classcheck.py`, `duplicates.py` | Unit tests; real run and scores on the three AirSim clips ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
+| Score the class check against exact labels | `score-checks` | `scorecheck.py` | Unit tests, used on the AirSim clips |
+| Leave out near-identical frames when exporting. Off | setting `export.thin` | `thin.py` | Unit tests; frames counted on the AirSim clips. Effect on training not measured |
+| Different detector and tracker settings for each view | settings `detect.by_view`, `track.by_view` | `config.py` | Unit tests; not used by default |
 | Pick frames for labelling by hand | `pick-frames` | `cli.py` | Unit tests; no frames have been labelled yet |
 | Send a dataset to a private Hugging Face repository | `upload` | `hub.py` | Unit tests |
 | Write labels for CVAT and read corrections back | `review-export`, `review-import` | `review.py`, `labels.py` | Unit tests and a file changed by a script; never opened in CVAT |
@@ -33,10 +37,9 @@ These have only been tested with made-up models. Nothing is known about how well
 | Class proposals from full frames and zoomed-in tiles, with synonyms merged and the support of each class counted | `run`, `propose` | `propose.py`, `asking.py` | **Used for every new clip.** It replaced the old proposer, which had real runs |
 | Starter list of usual classes, confirmed by the model or added whole | setting `propose.scene` | `propose.py` | Off |
 | Protection of class files a person has edited or approved | `run --propose-again` | `classes.py` | On |
-| Asking Qwen what each tracked object is | `check-classes` | `classcheck.py` | Only on request; `class_check.in_run` is off |
-| Finding one object tracked as two classes | `check-classes` | `duplicates.py` | Part of the check above |
-| Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off |
+| Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off. The suggestions were scored: they help from straight above, not in the other views |
+| Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | In progress |
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 27 December 2026 all 240 tests passed, without a GPU.
+On 31 December 2026 all 296 tests passed, without a GPU.

@@ -4,6 +4,7 @@
 !/data/raw/clips.yaml
 /data/work/
 /data/airsim/
+/data/songdo/
 /data/*.zip
 /outputs/
 /hand_labels/

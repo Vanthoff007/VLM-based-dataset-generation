@@ -18,8 +18,8 @@ problems, and [WIP.md](WIP.md) the unfinished work.
 
 ![A video goes through class proposal, object detection, tracking and quality checks, a person corrects doubtful labels in CVAT, and the result is a COCO and YOLO dataset.](docs/architecture.svg)
 
-The class check, the second detector and the masks are written but not in the diagram, because they
-have only been tested with made-up models.
+The class check is not in the diagram because it only runs when you ask for it. The second detector
+and the masks are not in it because they have only been tested with made-up models.
 
 | Stage | What it does | Code in `src/perceptra/` |
 |---|---|---|
@@ -32,7 +32,7 @@ have only been tested with made-up models.
 | Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
 | Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
 | Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
-| Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. **Tested only with made-up models, not yet scored.** | `classcheck.py`, `duplicates.py` |
+| Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. On simulated clips it doubted 43 of 56 wrong tracks and 3 of 72 right ones. | `classcheck.py`, `duplicates.py`, `scorecheck.py` |
 | Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. **Tested only with made-up models.** | `second.py`, `models/owlv2.py`, `models/sam2.py` |
 
 `pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
@@ -152,6 +152,16 @@ uv run perceptra export <recording id> --labels passed
 
 **A passed label is not a proven one.** [docs/quality.md](docs/quality.md) says what the checks
 look at, how well they work, and which checks are off because they did not help.
+
+To have the vision-language model look at each tracked object first, run this before the export. It
+takes 2 to 3 minutes for a clip of 250 frames and marks more wrong labels as doubtful:
+
+```bash
+uv run perceptra check-classes <recording id>
+```
+
+Neighbouring video frames are often nearly the same. To leave such frames out of the dataset, put
+`export: {thin: {use: true}}` in your own settings file.
 
 To correct labels by hand in [CVAT](https://www.cvat.ai/), write the doubtful ones, a few random
 passed ones and their frames to a folder. `HOW_TO.txt` in that folder explains the steps:

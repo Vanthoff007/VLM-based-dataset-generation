@@ -32,6 +32,67 @@ helps, but three of four wrong labels still pass. People labelled as motorcycles
 group in the top-down clip: the class "person" was missing from the list. Checking the class list
 prevents more errors than these checks find.
 
+## Asking a model what each object is
+
+`check-classes` shows Qwen3.5-4B up to three crops of each tracked object, without the label, and
+marks the label as doubtful if most answers disagree. **It is off by default.** It was run on the
+three simulated clips on 31 December 2026. All three show the same street, so this is a first
+indication and not a general result.
+
+What a track really shows is the object under more than half of its labels. An object under 32 pixels,
+or only seen cut off by the edge of the picture, is not asked about.
+
+| Tracks | Eye level | High angle | Top-down | All |
+|---|---|---|---|---|
+| All | 103 | 80 | 67 | 250 |
+| Not asked, too small or cut off | 50 | 39 | 28 | 117 |
+| "person" on someone riding a bike | 4 | 1 | 0 | 5 |
+| **Wrong label** | 14 | 21 | 21 | 56 |
+| ... and doubted | 11 | 14 | 18 | **43** |
+| **Right label** | 35 | 19 | 18 | 72 |
+| ... but doubted | 3 | 0 | 0 | **3** |
+| Suggested class right / wrong | 3 / 11 | 3 / 10 | 15 / 3 | 21 / 24 |
+| Marked as duplicates / really the same object | 3 / 3 | 5 / 4 | 8 / 8 | 16 / 15 |
+
+Riders are counted apart because the simulator treats rider and bike as one object.
+
+What that does to the labels, as precision / recall / AP50. A dash means that AP50 is not calculated
+over all classes together:
+
+| View | Class | Before | Without doubtful labels | With the suggested classes |
+|---|---|---|---|---|
+| Eye level | all | 0.75 / 0.49 / - | 0.83 / 0.48 / - | 0.74 / 0.49 / - |
+| | car | 0.98 / 0.70 / 0.70 | 0.98 / 0.64 / 0.64 | 0.94 / 0.66 / 0.65 |
+| | bus | 1.00 / 0.54 / 0.54 | 1.00 / 0.54 / 0.54 | 0.79 / 0.62 / 0.58 |
+| | person | 0.71 / 0.66 / 0.60 | 0.72 / 0.66 / 0.60 | 0.63 / 0.66 / 0.58 |
+| | motorcycle | 0.53 / 0.49 / 0.43 | 0.76 / 0.49 / 0.47 | 0.65 / 0.49 / 0.46 |
+| High angle | all | 0.72 / 0.70 / - | 0.81 / 0.69 / - | 0.73 / 0.71 / - |
+| | car | 0.77 / 0.96 / 0.96 | 0.83 / 0.96 / 0.96 | 0.79 / 0.96 / 0.95 |
+| | truck | 0.60 / 0.86 / 0.69 | 0.81 / 0.79 / 0.73 | 0.68 / 0.86 / 0.75 |
+| | bus | 0.71 / 0.59 / 0.55 | 0.98 / 0.59 / 0.58 | 0.58 / 0.76 / 0.70 |
+| | person | 0.73 / 0.66 / 0.60 | 0.76 / 0.66 / 0.60 | 0.75 / 0.66 / 0.60 |
+| Top-down | all | 0.48 / 0.31 / - | 0.63 / 0.31 / - | 0.60 / 0.39 / - |
+| | car | 0.77 / 0.74 / 0.65 | 0.93 / 0.74 / 0.72 | 0.91 / 0.89 / 0.86 |
+| | truck | 0.93 / 0.41 / 0.40 | 0.97 / 0.41 / 0.41 | 0.77 / 0.81 / 0.63 |
+| | bus | 0.34 / 0.66 / 0.26 | 1.00 / 0.66 / 0.66 | 0.85 / 0.78 / 0.68 |
+| | motorcycle | 0.16 / 0.41 / 0.19 | 0.19 / 0.41 / 0.24 | 0.16 / 0.41 / 0.19 |
+
+- **Leaving out doubtful labels helps.** More of the remaining labels are right in every view. The
+  price is a little recall: car at eye level and truck at high angle.
+- **Using the suggested class only helps clearly from straight above.** Elsewhere more suggestions
+  were wrong than right. The model can only choose from the class list of the clip, so a truck became
+  a bus at eye level, where "truck" was not in the list.
+- **Got worse:** three right car labels at eye level were doubted. In the crops, a person or a cyclist
+  stands in front of the car, and the model named the person.
+- **Looked at by eye:** a sheet of 32 crops, chosen mostly where label and truth differ. It matched the
+  counted results. Some tracks counted as wrong show a real truck, but the box covers only its cab.
+- **Speed and memory:** 0.8 seconds per crop, 2 to 3 minutes per clip, 3.3 GB of GPU memory.
+
+**One fault was fixed between runs.** In the first run, on the eye-level clip only, 35 of 153 answers
+could not be read, because the model explained itself instead of giving the asked format. Now its reply is
+started for it (`reply_start`), and all 384 answers can be read. The first run doubted 6 of 14 wrong
+labels and 1 of 35 right ones, and left 14 tracks unclear. Nothing else was changed after seeing scores.
+
 ## Judged by eye on a real drone clip
 
 An AI assistant, not a person, looked at 130 tracks of the top-down junction clip and called each

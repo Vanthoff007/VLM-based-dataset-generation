@@ -5,6 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from perceptra.ingest import VIEWS
+
 
 def _overlay(base, changes, where=""):
     unknown = set(changes) - set(base)
@@ -19,6 +21,15 @@ def _overlay(base, changes, where=""):
         else:
             merged[key] = value
     return merged
+
+
+def for_view(group, view):
+    """The settings of a group with the changes for one camera view laid over them."""
+    base = {k: v for k, v in group.items() if k != "by_view"}
+    unknown = set(group["by_view"]) - {*VIEWS, "unknown"}
+    if unknown:
+        raise ValueError(f"unknown views {sorted(map(str, unknown))}; known: {sorted(VIEWS)}")
+    return _overlay(base, group["by_view"].get(view) or {}, f"by_view.{view}.")
 
 
 def load_config(path):

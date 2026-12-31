@@ -1,50 +1,18 @@
 # Work in progress
 
-**Paused on 27 December 2026.** The code below is written and passes its tests, which use made-up
-models. It has not run with the real model and is **not yet scored**.
+**Updated on 31 December 2026.** Five improvements are being tested on the three AirSim clips. They all
+show one street, so results are a first indication.
 
-## Two improvements
-
-| | Finding more classes | Checking each tracked object |
+| | Improvement | State |
 |---|---|---|
-| Done | The model sees 8 full-frame or tiled frames per clip at eye level and 12 from above, one picture at a time. Synonyms are merged. Each class records how many tiles and frames support it. | Up to three clear crops of a track are shown without the label. The majority of the answers counts. Disagreements and duplicates are marked doubtful, and no label is changed. |
-| Used | For every new clip | Only with `check-classes` |
-| Settings | `propose` in `default.yaml` | `class_check` in `default.yaml` |
-| Code | `propose.py`, `asking.py` | `classcheck.py`, `duplicates.py` |
+| 1 | Class check on each tracked object | **Done.** Helps, off by default ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
+| 2 | Finding more classes, from zoomed-in tiles | Used for every new clip. Being scored now |
+| 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | Written, not yet compared |
+| 4 | Training a small detector on our labels and on exact ones | Written, not yet run |
+| 5 | Leaving out near-identical frames | **Built,** off by default. Its effect on training is part of 4 |
 
-Answers are stored in small groups, so an interrupted round goes on where it stopped.
-
-## What remains
-
-1. Run each improvement once with the real model, and watch GPU memory and time.
-2. Write the scoring command. **Nothing of it exists yet.**
-3. Run the comparison below, then decide which settings become the default.
-4. Describe both improvements in `docs/quality.md` and `docs/results.md`, with the numbers.
-5. [Search for new benchmark data](#search-for-new-benchmark-data), to test on footage that was never
-   used for tuning.
-
-## The paused AirSim comparison
-
-The models never see the ground truth, and settings are fixed before scoring. Report per view and
-class: precision, recall, AP50, missed classes and duplicates. For the class check, also report wrong
-labels caught, right labels doubted, and the result if its suggestions were applied.
-
-| Part | What runs | GPU time |
-|---|---|---|
-| (a) Baseline | Nothing, the results are stored | none |
-| (c) Class check on the tracks of (a). **Do this first.** | 384 crops: 153 eye level, 116 high angle, 115 top-down | about 15 to 30 minutes (guess) |
-| (b) New class proposals | 264 pictures with the road starter list, then detection again | about 20 to 45 minutes for the pictures (guess), plus about 50 minutes |
-| (d) Both | Class check on the tracks of (b) | about as long as (c) |
-| Fixed class list, "add all" | The two drone clips; the eye-level clip is finished | about 45 minutes |
-
-Detection and tracking times come from earlier runs, and grow with longer class lists. The guesses
-assume 2 to 10 seconds for each picture, which has not been measured.
-
-To finish the fixed-list part, first [download its data](#data-to-download-first). Then run this for `drone_angled` and then for `drone_topdown`:
-
-```bash
-uv run perceptra --config outputs/fixed_road/settings.yaml run data/airsim/clips/drone_angled
-```
+Rules for the comparison: the models never see the ground truth, settings are fixed before scoring,
+and anything that gets worse is reported too.
 
 ## Search for new benchmark data
 
@@ -105,8 +73,8 @@ Still on the laptop: `classes/`, `class_mapping.yaml`, and the lists in `data/ra
 | To do this | Download | Size |
 |---|---|---|
 | Work on the code and run the tests | nothing | |
-| Part (c), and scoring it | `data/work/store` and the frames of the three AirSim clips | 1.05 GB |
-| Parts (b) and (d) | the same, and `data/airsim/clips` if you use the `run` command | 1.05 or 2.15 GB |
+| Class check, detectors and training on the AirSim clips | `data/work/store` and the frames of the three AirSim clips | 1.05 GB |
+| The `run` command on the AirSim clips | the same, and `data/airsim/clips` | 2.15 GB |
 | Fixed-list part | `data/airsim/clips`, `data/airsim/work_fixed_road`, `outputs/fixed_road` | 2.1 GB |
 | Run the two real clips again | `data/raw` | 50 MB |
 
@@ -116,7 +84,7 @@ the clips were first read.
 **Never leave out `--include`.** Without it, the dataset's own `README.md` replaces the one of this
 project. Files with the same name are overwritten, so save your changes to `classes/` first.
 
-Sign in once with `uv run hf auth login`. Then, in this folder, get only what part (c) needs:
+Sign in once with `uv run hf auth login`. Then, in this folder, get only what the AirSim comparisons need:
 
 ```bash
 uv run hf download Vanthoff/perceptra-data --repo-type dataset --local-dir . --include "data/work/store/**" --include "data/work/frames/rec_80a51fc4b2dc/**" --include "data/work/frames/rec_c51380aba081/**" --include "data/work/frames/rec_4da9b041bd64/**"
@@ -133,10 +101,10 @@ download again by themselves if they were removed (about 10 GB).
 
 ## How to resume
 
-1. Check that enough disk space is free, then download the data for part (c).
+1. Check that enough disk space is free, then download the data for the AirSim comparisons.
 2. Check that `uv run perceptra list` shows five recordings, and run the tests with `uv run pytest`.
 3. Close other programs that use the GPU.
-4. Start with part (c), one recording at a time:
+4. Work on one recording at a time:
 
 | Clip | Recording id |
 |---|---|

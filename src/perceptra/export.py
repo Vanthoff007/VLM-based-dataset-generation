@@ -114,7 +114,7 @@ def _select(store, track_run, labels, check_run_id):
 
 
 def export_dataset(recording_id, store, work, out, val_fraction, min_side, track_run_id=None,
-                   labels="all", check_run_id=None, relabel_run_id=None):
+                   labels="all", check_run_id=None, relabel_run_id=None, thin_run_id=None):
     """Write a dataset version. The same input and settings always give the same version."""
     if not 0 <= val_fraction < 1:
         raise ValueError("val_fraction must be at least 0 and below 1")
@@ -132,19 +132,27 @@ def export_dataset(recording_id, store, work, out, val_fraction, min_side, track
         relabel_run = store.one("runs", run_id=relabel_run_id)
         runs = [*runs, relabel_run, store.one("runs", run_id=relabel_run["input_runs"][1])]
         choice = {**choice, "relabel": relabel_run_id}
+    frames = store.frames(recording_id, sampled_only=True)
+    cut = len(frames) - math.floor(len(frames) * val_fraction)
+    parts = frames[:cut], frames[cut:]
+    if thin_run_id:
+        runs = [*runs, store.one("runs", run_id=thin_run_id)]
+        choice = {**choice, "thin": thin_run_id}
+        kept = set(runs[-1]["stats"]["frame_ids"])
+        parts = tuple([f for f in part if f["frame_id"] in kept] for part in parts)
+        selected = [a for a in selected if a["frame_id"] in kept]
     settings = {"val_fraction": val_fraction, "min_side": min_side}
     version_id = "ds_" + key_of(track_run=track_run["run_id"], settings=settings, **choice)[:12]
     folder = out / version_id
     if store.rows("dataset_versions", dataset_version_id=version_id) and folder.is_dir():
         return version_id
 
-    frames = store.frames(recording_id, sampled_only=True)
     labels_of = defaultdict(list)
     for a in selected:
         labels_of[a["frame_id"]].append(a)
     runs = [*runs, track_run, detect_run]
     reviewed = sum(map(is_reviewed, selected))
-    cut = len(frames) - math.floor(len(frames) * val_fraction)
+    images = sum(map(len, parts))
     info = {
         "description": "Labels made by models, not checked by a person" if not reviewed else
                        f"Labels made by models; a person checked {reviewed} of {len(selected)}",
@@ -157,7 +165,7 @@ def export_dataset(recording_id, store, work, out, val_fraction, min_side, track
     partial = out / f".{version_id}.partial"
     shutil.rmtree(partial, ignore_errors=True)
     index = []
-    for split, part in zip(SPLITS, (frames[:cut], frames[cut:]), strict=True):
+    for split, part in zip(SPLITS, parts, strict=True):
         for kind in ("images", "labels"):
             (partial / kind / split).mkdir(parents=True, exist_ok=True)
         index += _write_split(partial, split, part, labels_of, classes["classes"], work,
@@ -182,10 +190,17 @@ def export_dataset(recording_id, store, work, out, val_fraction, min_side, track
             "dataset_version_id": version_id, "recording_id": recording_id,
             "track_run_id": track_run["run_id"], "simulated": recording["simulated"],
             "class_version_id": classes["class_version_id"], "path": version_id,
-            "stats": {"images": len(frames), "labels": len(index), "per_class": dict(counts),
+            "stats": {"images": images, "frames_left_out": len(frames) - images,
+                      "labels": len(index), "per_class": dict(counts),
                       "selection": labels, "left_out": left_out, "reviewed": reviewed},
         }])
     return version_id
+
+
+def exported_frames(folder):
+    """Ids of the frames in an exported dataset."""
+    return {image["frame_id"] for split in SPLITS for image in json.loads(
+        (Path(folder) / "annotations" / f"instances_{split}.json").read_text())["images"]}
 
 
 def trace(store, dataset_version_id, coco_annotation_id):

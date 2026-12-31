@@ -16,7 +16,9 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** top-down AirSim precision for bus is 0.34, and 160 labels called a car a bus. In the
   real drone clip 21 of 22 buses and 11 of 12 trucks looked wrong. Editing the class list did not
   help. Vans were never labelled correctly in any AirSim clip.
-- **Next step:** score `check-classes` on the stored tracks.
+- **Partly solved:** `check-classes` finds most of them. Without the labels it doubts, top-down
+  precision for bus rises from 0.34 to 1.00 and for car from 0.77 to 0.93. It is off by default.
+- **Next step:** compare another detector on the clips from above.
 
 ## 3. No real frames are labelled by hand
 
@@ -47,7 +49,9 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 
 - **Evidence:** on the AirSim test half, the rules doubted 331 of 1,371 wrong labels. At eye level no
   rule applies, so every label passes unexamined.
-- **Next step:** measure how much the class check adds.
+- **Class check:** it doubted 43 of 56 wrong tracks and 3 of 72 right ones, but could not judge 117 of
+  250 tracks, which are too small or cut off.
+- **Next step:** decide whether `run` should include it, at 2 to 3 minutes for each clip.
 
 ## 7. One fixed class list gave a mixed result
 
@@ -71,7 +75,7 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 
 - **Evidence:** the old proposer needed 3.4 to 3.5 GB, so nothing else can use the GPU at that time.
   The new one shows one picture at a time to need less, but this has not been measured.
-- **Next step:** watch the memory in the first real run. If it runs out, lower `propose.image_side`.
+- **Next step:** none. The class check needs 3.3 GB.
 
 Limits that are known and accepted for now are in the
 [README](README.md#known-limits).

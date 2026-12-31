@@ -16,7 +16,8 @@ from perceptra.store import new_id
 
 log = logging.getLogger("perceptra")
 # The settings that can change an answer. Others may change without asking everything again.
-MODEL_SETTINGS = ("model", "weights", "revision", "quantise_4bit", "max_new_tokens")
+MODEL_SETTINGS = ("model", "weights", "revision", "quantise_4bit", "max_new_tokens",
+                  "reply_start")
 PROGRESS_SECONDS = 30
 VIEW_WORDS = {"eye-level": "at eye level", "high-angle": "from high above, at an angle",
               "top-down": "from high above, looking straight down"}
@@ -33,7 +34,7 @@ class Question:
     about: dict = field(default_factory=dict)  # track_id and annotation_id, where it has them
 
     def key(self, settings):
-        return key_of(model={k: settings[k] for k in MODEL_SETTINGS}, prompt=self.prompt,
+        return key_of(model={k: settings.get(k) for k in MODEL_SETTINGS}, prompt=self.prompt,
                       frame=self.frame["frame_id"], side=self.side, enlarge=self.enlarge,
                       region=self.region and list(self.region))
 

@@ -27,16 +27,22 @@ class QwenModel:
 
     @torch.inference_mode()
     def ask(self, image, prompt):
+        """The reply to one question. `reply_start` puts the first words in the model's mouth,
+
+        so that it answers in the asked format instead of explaining itself.
+        """
+        start = self.settings.get("reply_start") or ""
         shown = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         content = [{"type": "image", "image": shown}, {"type": "text", "text": prompt}]
-        inputs = self.processor.apply_chat_template(
-            [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=True,
-            return_dict=True, return_tensors="pt", enable_thinking=False,
-        ).to(self.model.device)
+        text = self.processor.apply_chat_template(
+            [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=False,
+            enable_thinking=False)
+        inputs = self.processor(text=[text + start], images=[shown],
+                                return_tensors="pt").to(self.model.device)
         out = self.model.generate(
             **inputs, max_new_tokens=self.settings["max_new_tokens"], do_sample=False
         )
-        return self.processor.batch_decode(
+        return start + self.processor.batch_decode(
             out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True
         )[0]
 

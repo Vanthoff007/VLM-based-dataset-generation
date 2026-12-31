@@ -13,6 +13,7 @@ propose:
   revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
   quantise_4bit: true
   max_new_tokens: 400
+  reply_start: null      # words the reply must start with; null leaves it free
   save_every: 10         # answers are stored in groups of this many; an interruption loses no more
   # The model sees one picture at a time, which keeps GPU memory low: some full frames, and
   # overlapping tiles cut from others, so that small objects are not lost. Not yet scored.
@@ -61,6 +62,11 @@ detect:
     high-angle: tiled
     top-down: tiled
     unknown: tiled
+  by_view:               # other values of the settings above for one view, such as
+    eye-level: null      # {model: owlv2, weights: ..., revision: ..., score: ...}
+    high-angle: null
+    top-down: null
+    unknown: null
 
 track:
   model: botsort
@@ -71,6 +77,7 @@ track:
   second_iou: 0.4        # overlap needed for low-score detections
   camera_motion: sparseOptFlow
   min_length: 3          # shorter tracks are treated as noise
+  by_view: {eye-level: null, high-angle: null, top-down: null, unknown: null}  # as for detect
 
 check:                   # marks labels as passed or doubtful; never changes a label
   # Two checks are on, both only for clips seen from above. They doubt few right labels but miss
@@ -103,7 +110,7 @@ check:                   # marks labels as passed or doubtful; never changes a l
   static_move: 0.1       # movement below this share of the object's own size is none
 
 class_check:             # asks a vision-language model what each tracked object is, with
-                         # `check-classes`; it marks tracks as doubtful. Not yet scored.
+                         # `check-classes`; it marks tracks as doubtful. Scores: docs/quality.md
   in_run: false          # true makes it part of every `run`
   apply: false           # true exports the suggested class in place of the label, as new records;
                          # labels a person has reviewed are never changed
@@ -112,6 +119,7 @@ class_check:             # asks a vision-language model what each tracked object
   revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
   quantise_4bit: true
   max_new_tokens: 40
+  reply_start: '{"answer": "'  # without it a quarter of the replies were explanations, cut short
   save_every: 10         # answers are stored in groups of this many; an interruption loses no more
   crops: 3               # crops per track, from different parts of its time; the majority counts
   min_side: 32           # objects with a shorter side below this many pixels are not checked
@@ -134,12 +142,47 @@ export:
   val_fraction: 0.2      # the last part of the clip, never a random mix of frames
   min_side: 2            # boxes thinner than this many pixels are left out
   labels: all            # all, or passed: leave out labels the quality checks doubt
+  thin:                  # export only frames that differ enough from the last one exported
+    use: false           # not yet known to help training; frames and tracks stay in the store
+    image_change: 0.05   # mean change in brightness of the picture, as a share, that is enough
+    object_change: 0.5   # or mean movement of the objects, as a share of their own size; one that
+                         # appears or leaves counts as 1
+    image_side: 64       # pictures are shrunk to this size before they are compared
+    class_frames: 30     # a class in fewer exported frames than this gets some of its frames back
 
 airsim:
   min_object_pixels: 40  # simulated objects with fewer visible pixels are not ground truth
 
 eval:
   iou: 0.5
+
+train:                   # a small detector trained on labels, with `train`
+  model: rfdetr          # Apache 2.0, code and weights
+  weights: Roboflow/rf-detr-small
+  revision: 3bdc465063270f99769da5a1b4c00c68bd2d439d
+  side: 512              # the model sees squares of this many pixels; a multiple of 32
+  crop: 640              # pixels of the frame that one square covers, as the detection tiles do
+  crop_scale: [0.7, 1.4] # crops are this much smaller or larger, at random
+  full_share: 0.25       # share of squares that show the whole frame
+  min_visible: 0.4       # a cut object keeps its box if this share of it is in the crop
+  flip_vertical: false
+  steps: 1500
+  batch: 4
+  accumulate: 2          # batches per update; memory depends on `batch` only
+  learning_rate: 0.0001
+  backbone_rate: 0.00002
+  weight_decay: 0.0001
+  warmup: 100            # steps
+  clip: 0.1
+  average: 0.998         # the model written is a running average of the last steps
+  save_every: 250        # steps after which an interruption loses nothing
+  workers: 4
+  seed: 7
+  half_precision: true
+  train_share: 0.6       # first part of each clip, to train on
+  gap_share: 0.1         # next part, used for nothing; the rest is held out for scoring
+  lowest_score: 0.05     # detections from this score up count for AP50
+  report_score: 0.4      # precision and recall are given at this score
 
 review:                  # what `review-export` writes for CVAT, and how it is read back
   passed_sample: 0.02    # share of passed labels added at random, to see what the checks miss

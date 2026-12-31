@@ -16,8 +16,9 @@ from perceptra.classcheck import (
     suggestions,
 )
 from perceptra.classes import made_by_person, register_classes, write_class_file
+from perceptra.config import for_view
 from perceptra.detect import detect_recording
-from perceptra.export import export_dataset, validate_dataset
+from perceptra.export import export_dataset, exported_frames, validate_dataset
 from perceptra.ingest import check_view, ingest_video
 from perceptra.labels import current_labels
 from perceptra.models import DETECTORS, FAMILY, SEGMENTERS, VLMS
@@ -28,6 +29,7 @@ from perceptra.review import export_review, import_review
 from perceptra.runs import run_stage
 from perceptra.second import compare, mask_recording
 from perceptra.store import Store
+from perceptra.thin import THIN_LOGIC, choose_frames
 from perceptra.track import TRACK_LOGIC, track_recording
 
 log = logging.getLogger("perceptra")
@@ -120,9 +122,12 @@ class Pipeline:
         write_class_file(path, recording_id, run["stats"]["classes"])
         return register_classes(self.store, recording_id, path, run["run_id"])
 
+    def _view(self, recording_id):
+        return self.store.one("recordings", recording_id=recording_id)["view"] or "unknown"
+
     def detect(self, recording_id, class_version):
-        cfg = self.cfg["detect"]
-        view = self.store.one("recordings", recording_id=recording_id)["view"] or "unknown"
+        view = self._view(recording_id)
+        cfg = for_view(self.cfg["detect"], view)
         settings = {k: v for k, v in cfg.items() if k != "mode_by_view"}
         settings |= {"mode": cfg["mode_by_view"][view],
                      "class_version_id": class_version["class_version_id"]}
@@ -138,7 +143,8 @@ class Pipeline:
 
     def track(self, recording_id, detect_run_id):
         frames = self.store.frames(recording_id, sampled_only=True)
-        settings = {**self.cfg["track"], "logic_version": TRACK_LOGIC}
+        settings = {**for_view(self.cfg["track"], self._view(recording_id)),
+                    "logic_version": TRACK_LOGIC}
 
         def work(run_id):
             found = self.store.annotations(detect_run_id)
@@ -279,15 +285,35 @@ class Pipeline:
         return run
 
     def export(self, recording_id, track_run_id=None, labels=None):
-        settings = {**self.cfg["export"], **({"labels": labels} if labels else {})}
+        settings = {k: v for k, v in self.cfg["export"].items() if k != "thin"}
+        settings |= {"labels": labels} if labels else {}
         track_run_id = self._track_run(recording_id, track_run_id)["run_id"]
         check_run_id = self.check(recording_id, track_run_id)["run_id"] \
             if settings["labels"] == "passed" else None
         relabel_run_id = self.relabel(recording_id, track_run_id)["run_id"] \
             if self.cfg["class_check"]["apply"] else None
+        thin_run_id = self.thin(recording_id, track_run_id)["run_id"] \
+            if self.cfg["export"]["thin"]["use"] else None
         return export_dataset(recording_id, self.store, self.work, self.outputs / "datasets",
                               track_run_id=track_run_id, check_run_id=check_run_id,
-                              relabel_run_id=relabel_run_id, **settings)
+                              relabel_run_id=relabel_run_id, thin_run_id=thin_run_id, **settings)
+
+    def thin(self, recording_id, track_run_id=None):
+        """Choose the frames that differ enough to be exported. Nothing is removed."""
+        cfg = self.cfg["export"]
+        settings = {k: v for k, v in cfg["thin"].items() if k != "use"}
+        settings |= {"model": "thin", "val_fraction": cfg["val_fraction"],
+                     "logic_version": THIN_LOGIC}
+        track_run_id = self._track_run(recording_id, track_run_id)["run_id"]
+        labels, reviews = current_labels(self.store, track_run_id)
+        frames = self.store.frames(recording_id, sampled_only=True)
+
+        def work(_):
+            ids, stats = choose_frames(frames, labels, self.read, settings)
+            return [], {**stats, "frame_ids": ids}
+
+        return self._stage("thin", recording_id, work, settings,
+                           input_runs=[track_run_id, *reviews])
 
     def finish(self, recording_id, track_run_id=None, labels=None):
         """Export a dataset version, draw its preview and check its files."""
@@ -307,7 +333,9 @@ class Pipeline:
         name = Path(self.store.one("recordings", recording_id=recording_id)["file_name"]).stem
         path = self.outputs / "previews" / f"{name}_{version_id}.webm"
         if not path.exists():
-            write_preview(path, self.store.frames(recording_id, sampled_only=True),
+            shown = exported_frames(self.outputs / "datasets" / version_id)
+            frames = self.store.frames(recording_id, sampled_only=True)
+            write_preview(path, [f for f in frames if f["frame_id"] in shown],
                           self.store.dataset_annotations(version_id), self.read,
                           [c["name"] for c in classes["classes"]])
         return path
