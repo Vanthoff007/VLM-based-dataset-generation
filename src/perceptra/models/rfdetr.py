@@ -1,5 +1,8 @@
 """RF-DETR (Apache 2.0): a small detector for a fixed list of classes, trained by `train`."""
 
+import json
+from pathlib import Path
+
 import cv2
 import numpy as np
 import torch
@@ -84,7 +87,12 @@ class RfDetrDetector:
 
 
 def load_trained(settings):
+    """A model written by `train`. The revision is its training key, so that a folder trained again
+    is never mistaken for the old one."""
     from transformers import RfDetrForObjectDetection
 
-    return RfDetrForObjectDetection.from_pretrained(settings["weights"],
-                                                    revision=settings["revision"])
+    report = json.loads((Path(settings["weights"]) / "training.json").read_text())
+    if settings["revision"] not in (None, report["key"]):
+        raise ValueError(f"{settings['weights']} is not the revision asked for: "
+                         f"it is {report['key']}")
+    return RfDetrForObjectDetection.from_pretrained(settings["weights"], local_files_only=True)

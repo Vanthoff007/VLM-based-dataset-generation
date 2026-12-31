@@ -57,6 +57,12 @@ def _owlv2(settings):
     return Owlv2Detector(settings)
 
 
+def _rfdetr(settings):
+    from perceptra.models.rfdetr import RfDetrDetector
+
+    return RfDetrDetector(settings)
+
+
 def _sam2(settings):
     from perceptra.models.sam2 import Sam2Segmenter
 
@@ -65,10 +71,12 @@ def _sam2(settings):
 
 VLMS = {"qwen": _qwen}
 # MM Grounding DINO has the architecture LLMDet was fine-tuned from, so one class loads both.
-DETECTORS = {"llmdet": _llmdet, "mm_grounding_dino": _llmdet, "owlv2": _owlv2}
+DETECTORS = {"llmdet": _llmdet, "mm_grounding_dino": _llmdet, "owlv2": _owlv2,
+             "rfdetr": _rfdetr}  # rfdetr only knows the classes it was trained on
 SEGMENTERS = {"sam2": _sam2}
 # Models with a common origin tend to make the same mistakes: agreement between them says little.
-FAMILY = {"llmdet": "grounding_dino", "mm_grounding_dino": "grounding_dino", "owlv2": "owl"}
+FAMILY = {"llmdet": "grounding_dino", "mm_grounding_dino": "grounding_dino", "owlv2": "owl",
+          "rfdetr": "rfdetr"}
 
 
 def release_gpu():

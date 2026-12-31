@@ -132,3 +132,41 @@ def test_other_samples_do_not_continue_an_old_training(tiny, samples, tmp_path):
     train_detector(samples, ["car"], SETTINGS, out, stop_after=2)
     with pytest.raises(ValueError, match="other samples or settings"):
         train_detector(samples[:2], ["car"], SETTINGS, out)
+
+
+def test_a_detector_can_be_trained_on_files_and_then_used(tiny, samples, tmp_path, capsys):
+    from types import SimpleNamespace
+
+    from perceptra.cli import build_parser
+    from perceptra.models import DETECTORS
+
+    coco = tmp_path / "coco.json"
+    coco.write_text(json.dumps({
+        "images": [{"id": i, "file_name": s["path"].name} for i, s in enumerate(samples)],
+        "categories": [{"id": 0, "name": "Car"}, {"id": 1, "name": "tree"}],
+        "annotations": [{"image_id": 0, "category_id": 0, "bbox": [10, 10, 40, 30]}]}))
+    args = build_parser().parse_args(["train-files", "real", str(coco), str(tmp_path),
+                                      "--classes", "Car=car"])
+    pipe = SimpleNamespace(cfg={"train": {**SETTINGS, "steps": 2}}, outputs=tmp_path / "out")
+    assert args.function(pipe, args) == 0
+    out = tmp_path / "out" / "models" / "real"
+    report = json.loads((out / "training.json").read_text())
+    assert report["classes"] == ["car"] and report["samples"] == 4
+    assert report["key"] in capsys.readouterr().out  # the revision to put in the settings
+    settings = {"weights": str(out), "revision": report["key"], "half_precision": False,
+                "score": 0.0, "side": 64}
+    detector = DETECTORS["rfdetr"](settings)
+    assert detector.detect([np.zeros((64, 64, 3), np.uint8)], ["car"])[0]
+    with pytest.raises(ValueError, match="revision"):
+        DETECTORS["rfdetr"]({**settings, "revision": "other"})
+
+
+def test_a_class_that_is_not_in_the_file_is_refused(tmp_path):
+    from perceptra.cli import build_parser
+
+    coco = tmp_path / "coco.json"
+    coco.write_text(json.dumps({"images": [], "categories": [], "annotations": []}))
+    args = build_parser().parse_args(["train-files", "real", str(coco), str(tmp_path),
+                                      "--classes", "Car=car"])
+    with pytest.raises(ValueError, match="Car"):
+        args.function(None, args)

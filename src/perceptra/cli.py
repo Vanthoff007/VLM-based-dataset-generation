@@ -16,6 +16,7 @@ from perceptra.export import SELECTIONS, trace, validate_dataset
 from perceptra.hub import plan_upload, signed_in_user, upload
 from perceptra.ingest import VIEWS
 from perceptra.pipeline import Pipeline
+from perceptra.samples import coco_samples
 from perceptra.scorecheck import format_check_report, score_class_check
 from perceptra.trial import SOURCES, format_scores, score_held_out, training_samples, write_report
 
@@ -234,6 +235,32 @@ def cmd_score_checks(pipe, args):
     return 0
 
 
+def _training_settings(settings):
+    """Without those that only choose the frames or the scoring."""
+    only = ("model", "train_share", "gap_share", "lowest_score", "report_score")
+    return {k: v for k, v in settings.items() if k not in only}
+
+
+def cmd_train_files(pipe, args):
+    """Train the small detector on labelled pictures from elsewhere."""
+    from perceptra.train import train_detector
+
+    names = dict(pair.partition("=")[::2] for pair in args.classes.split(","))
+    names = {old: new or old for old, new in names.items()}
+    known = {c["name"] for c in json.loads(Path(args.annotations).read_text())["categories"]}
+    if missing := sorted(set(names) - known):
+        raise ValueError(f"not in {args.annotations}: {', '.join(missing)}. "
+                         f"It has: {', '.join(sorted(known))}")
+    samples = coco_samples(args.annotations, args.images, names)
+    out = pipe.outputs / "models" / args.name
+    done = train_detector(samples, sorted(set(names.values())),
+                          _training_settings(pipe.cfg["train"]), out)
+    print(f"{done['samples']} pictures, {done['steps']} steps in {done['seconds'] / 60:.0f} min, "
+          f"peak GPU memory {done['peak_vram_mb']} MiB\n"
+          f"To use it: model: rfdetr, weights: {out}, revision: {done['key']}")
+    return 0
+
+
 def cmd_train(pipe, args):
     """Train the small detector on part of each simulated clip and score it on another part."""
     from perceptra.models.rfdetr import RfDetrDetector
@@ -242,9 +269,7 @@ def cmd_train(pipe, args):
     settings, out = pipe.cfg["train"], pipe.outputs / "models" / args.name
     samples, names, frames = training_samples(pipe, args.recordings, args.labels, args.mapping,
                                               args.thin)
-    only = ("model", "train_share", "gap_share", "lowest_score", "report_score")
-    done = train_detector(samples, names, {k: v for k, v in settings.items() if k not in only},
-                          out)
+    done = train_detector(samples, names, _training_settings(settings), out)
     detector = RfDetrDetector({**settings, "weights": str(out), "revision": None,
                                "score": settings["lowest_score"]})
     try:
@@ -346,6 +371,13 @@ def build_parser():
     sub.add_argument("--thin", action="store_true", help="leave out frames that look alike")
     sub.add_argument("--mapping", default="class_mapping.yaml",
                      help="editable file linking proposed names to ground-truth names")
+    sub = command("train-files", cmd_train_files,
+                  "Train a small detector on pictures with a COCO file")
+    sub.add_argument("name", help="folder for the model, below outputs/models")
+    sub.add_argument("annotations", help="COCO file")
+    sub.add_argument("images", help="folder with the pictures")
+    sub.add_argument("--classes", required=True,
+                     help="classes to learn, as in the file; old=new gives one another name")
     return parser
 
 
