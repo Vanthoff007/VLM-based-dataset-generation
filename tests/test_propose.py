@@ -98,6 +98,21 @@ def test_all_starter_classes_can_be_added_without_looking():
     assert all(q.purpose == "propose" for q in asked)
 
 
+def test_only_keeps_seen_starter_classes_and_records_the_rest():
+    def answer(q, is_open):
+        return names("car", "traffic light") if is_open else '["person"]'
+    found, stats, asked = propose(answer, scene="road", starter="only")
+    assert {n: c["source"] for n, c in found.items()} == {"person": "starter", "car": "both"}
+    assert set(stats["dropped"]) == {"traffic light"}
+    assert len(asked) == 2 * 14
+
+
+def test_only_does_not_fall_back_to_other_classes():
+    with pytest.raises(ValueError, match="no classes"):
+        propose(lambda q, is_open: names("tree") if is_open else "[]", scene="road",
+                starter="only")
+
+
 def test_bad_replies_are_counted_and_do_not_stop_the_round():
     found, stats, _ = propose(lambda q, _: "I see a road." if q.region else names("car"))
     assert set(found) == {"car"} and stats["unreadable"] == 12

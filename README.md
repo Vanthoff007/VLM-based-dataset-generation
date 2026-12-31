@@ -24,7 +24,7 @@ and the masks are not in it because they have only been tested with made-up mode
 | Stage | What it does | Code in `src/perceptra/` |
 |---|---|---|
 | Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
-| Propose | A vision-language model looks at full frames and zoomed-in tiles, suggests classes and writes them to a YAML file. `run` goes on without waiting for your approval and shows a warning. **The tiles are new, tested only with made-up models and not yet scored.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
+| Propose | A vision-language model looks at full frames and zoomed-in tiles, suggests classes and writes them to a YAML file. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
 | Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
 | Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
 | Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |

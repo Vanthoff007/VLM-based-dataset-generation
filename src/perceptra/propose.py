@@ -12,7 +12,8 @@ from perceptra.tiling import make_tiles
 
 # Raise this when the rules below change, so that stored results are not reused.
 PROPOSE_LOGIC = 1
-STARTER_MODES = ("confirm", "add_all")
+CONFIRM_MODE, ADD_ALL, ONLY = "confirm", "add_all", "only"
+STARTER_MODES = (CONFIRM_MODE, ADD_ALL, ONLY)
 MODEL, STARTER, BOTH = "model", "starter", "both"
 
 OPEN = """This image is {part} a video{view}. List the kinds of physical objects in it that a \
@@ -77,7 +78,7 @@ def questions_for(frames, view, settings):
             **more), frame, region, settings["image_side"]) for frame, region in shown]
 
     asked = ask("propose", OPEN, max_classes=settings["max_classes"])
-    if starter and settings["starter"] == "confirm":
+    if starter and settings["starter"] != ADD_ALL:
         asked += ask("confirm", CONFIRM, options="\n".join(f"- {c['name']}" for c in starter))
     return asked
 
@@ -154,15 +155,18 @@ def _choose(seen, starter, settings, frames_shown):
     """Class names in order of support, with their source, and what was left out."""
     everything, needed = seen["all"], min(settings["min_frames"], frames_shown)
     by_model, confirmed = seen["propose"].enough(needed), seen["confirm"].enough(needed)
-    added = {c["name"] for c in starter} if settings["starter"] == "add_all" else set()
+    added = {c["name"] for c in starter} if settings["starter"] == ADD_ALL else set()
     chosen = by_model | confirmed | added or set(everything.places)
+    listed = {c["name"] for c in starter}
+    if listed and settings["starter"] == ONLY:
+        chosen &= listed
 
     def order(name):
         s = everything.support(name)
         return name not in added, -s["frames"], -s["tiles"], name
 
     ranked = sorted(chosen, key=order)[:max(settings["max_classes"], len(added))]
-    from_starter = confirmed | added
+    from_starter = confirmed | added | (chosen & listed if settings["starter"] == ONLY else set())
     source = {n: BOTH if n in from_starter and n in seen["propose"].places
               else STARTER if n in from_starter else MODEL for n in ranked}
     dropped = {n: everything.support(n) for n in sorted(everything.places) if n not in source}

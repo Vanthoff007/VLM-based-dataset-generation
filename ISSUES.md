@@ -8,8 +8,13 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** in the top-down AirSim clip "person" was not proposed. All 1,319 people were missed,
   and 454 labels called a person a motorcycle. Truck and bicycle were missing at eye level, and
   motorcycle, bicycle and van at high angle.
-- **Next step:** score the new proposals from zoomed-in tiles. They are written but not yet scored
-  ([WIP.md](WIP.md)).
+- **Partly solved:** the present class finder also looks at zoomed-in tiles. Without a starter list it
+  finds 5, 4 and 6 of the 7 classes; with `starter: only` all 7 in every clip.
+- **New problem:** longer lists make the labels from above worse. Top-down mean AP50 falls from 0.22 to
+  0.10, or to 0.14 with `only`
+  ([numbers](docs/results.md#longer-class-lists)). This affects every new top-down clip.
+- **Next step:** a detector that copes with more names from above, or one trained on such views. Until
+  then, edit the list by hand and keep it short.
 
 ## 2. Wrong bus and truck labels from above
 
@@ -35,8 +40,9 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** the old proposer saw four frames shrunk to 512 pixels or less, so small people could
   vanish. The class check cannot help either: of 250 AirSim tracks, 99 are too small for it (under
   32 pixels) and 18 are only seen cut off by the edge.
-- **Next step:** compare the new proposals with the old ones, class by class. Then decide whether the
-  32-pixel limit is right.
+- **Partly solved:** with zoomed-in tiles, "person" is now proposed for the top-down clip. The detector
+  still finds almost none of them (recall 0.02 at best).
+- **Next step:** decide whether the 32-pixel limit is right.
 
 ## 5. The class list is not held for approval
 

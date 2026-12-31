@@ -16,7 +16,8 @@ propose:
   reply_start: null      # words the reply must start with; null leaves it free
   save_every: 10         # answers are stored in groups of this many; an interruption loses no more
   # The model sees one picture at a time, which keeps GPU memory low: some full frames, and
-  # overlapping tiles cut from others, so that small objects are not lost. Not yet scored.
+  # overlapping tiles cut from others, so that small objects are not lost.
+  # Scores are in docs/results.md: long class lists give worse labels in views from above.
   image_side: 512        # longer side of each picture; larger tiles and frames are shrunk to it
   tile_overlap: 0.2
   by_view:               # frames are spread over the clip; tile_share is the side of a tile as a
@@ -29,6 +30,7 @@ propose:
   max_classes: 10        # the classes seen in the most frames are kept
   scene: null            # name of a starter list below, such as road; null uses none
   starter: confirm       # confirm: add a starter class only if the model says it sees it;
+                         # only: as confirm, but leave out every class that is not on the list;
                          # add_all: add the whole list without looking
   starter_lists:
     - scene: road

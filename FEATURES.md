@@ -34,8 +34,8 @@ These have only been tested with made-up models. Nothing is known about how well
 
 | Feature | Command | Code | State |
 |---|---|---|---|
-| Class proposals from full frames and zoomed-in tiles, with synonyms merged and the support of each class counted | `run`, `propose` | `propose.py`, `asking.py` | **Used for every new clip.** It replaced the old proposer, which had real runs |
-| Starter list of usual classes, confirmed by the model or added whole | setting `propose.scene` | `propose.py` | Off |
+| Class proposals from full frames and zoomed-in tiles, with synonyms merged and the support of each class counted | `run`, `propose` | `propose.py`, `asking.py` | **Used for every new clip.** AirSim scores: better at eye level, worse top-down ([docs/results.md](docs/results.md#longer-class-lists)) |
+| Starter list of usual classes: confirmed by the model, added whole, or used as the only classes allowed | settings `propose.scene`, `propose.starter` | `propose.py` | Off. Scored on AirSim |
 | Protection of class files a person has edited or approved | `run --propose-again` | `classes.py` | On |
 | Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off. The suggestions were scored: they help from straight above, not in the other views |
 | Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | In progress |

@@ -6,7 +6,7 @@ show one street, so results are a first indication.
 | | Improvement | State |
 |---|---|---|
 | 1 | Class check on each tracked object | **Done.** Helps, off by default ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
-| 2 | Finding more classes, from zoomed-in tiles | Used for every new clip. Being scored now |
+| 2 | Finding more classes, from zoomed-in tiles | **Done.** Finds more classes, but the labels from above get worse ([docs/results.md](docs/results.md#longer-class-lists)) |
 | 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | Written, not yet compared |
 | 4 | Training a small detector on our labels and on exact ones | Written, not yet run |
 | 5 | Leaving out near-identical frames | **Built,** off by default. Its effect on training is part of 4 |

@@ -38,23 +38,55 @@ found. AP50 combines both.
   wrong, because the simulator treats rider and vehicle as one object. Without those labels, the
   precision for person is 0.97 at eye level and 0.80 at high angle.
 
-### One fixed class list (test not finished)
+### Longer class lists
 
-To test whether missing classes cause the errors, the clips are labelled again with the same seven
-classes for every clip. **Only the eye-level clip is done**, so this does not yet show whether a
-fixed list is better.
+Measured on 31 December 2026. The table above used an older class finder, which looked at a few
+shrunken frames. The present one also looks at zoomed-in tiles, and can use a starter list of seven
+road classes: `confirm` adds the ones the model sees, `add_all` adds all of them, and `only` does the
+same as `confirm` but drops every class that is not on the list.
 
-| Eye level | AP50, proposed list | AP50, fixed list |
-|---|---|---|
-| car | 0.70 | 0.67 |
-| bus | 0.54 | 0.41 |
-| person | 0.60 | 0.60 |
-| motorcycle | 0.43 | 0.45 |
-| truck | 0 | 0.17 |
-| bicycle | 0 | 0.31 |
-| van | 0 | 0 |
+**Classes found.** Out of the seven true classes in each clip:
 
-The share of all labels that are right rose from 75% (1,906 of 2,554) to 80% (1,983 of 2,476).
+| View | Old class finder | Tiles, no starter list | `confirm` | `add_all` | `only` |
+|---|---|---|---|---|---|
+| Eye level | 5 | 5 | 7 | 7 | 7 |
+| High angle | 4 | 4 | 5 | 7 | 7 |
+| Top-down | 4 | 6 | 7 | 7 | 7 |
+
+**Label quality** after detection and tracking with each list. The class columns show AP50.
+
+| View | Class list | Precision / recall, all classes | Mean AP50 | car | truck | bus | van | person | motorcycle | bicycle |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Eye level | Old proposer | 0.75 / 0.49 | 0.32 | 0.70 | 0.00 | 0.54 | 0.00 | 0.60 | 0.43 | 0.00 |
+|  | Tiles, no starter list | 0.78 / 0.53 | 0.36 | 0.69 | 0.29 | 0.46 | 0.00 | 0.60 | 0.46 | 0.00 |
+|  | `confirm` | 0.79 / 0.51 | 0.37 | 0.67 | 0.17 | 0.38 | 0.00 | 0.60 | 0.45 | 0.35 |
+|  | `add_all` | 0.79 / 0.51 | 0.37 | 0.67 | 0.17 | 0.38 | 0.00 | 0.60 | 0.45 | 0.34 |
+|  | `only` | 0.80 / 0.51 | 0.37 | 0.67 | 0.16 | 0.41 | 0.00 | 0.60 | 0.45 | 0.30 |
+| High angle | Old proposer | 0.72 / 0.70 | 0.40 | 0.96 | 0.68 | 0.55 | 0.00 | 0.60 | 0.00 | 0.00 |
+|  | Tiles, no starter list | 0.74 / 0.70 | 0.40 | 0.96 | 0.66 | 0.56 | 0.00 | 0.61 | 0.00 | 0.00 |
+|  | `confirm` | 0.73 / 0.67 | 0.38 | 0.95 | 0.54 | 0.51 | 0.04 | 0.61 | 0.00 | 0.00 |
+|  | `add_all` | 0.71 / 0.67 | 0.39 | 0.96 | 0.55 | 0.53 | 0.04 | 0.58 | 0.00 | 0.04 |
+|  | `only` | 0.68 / 0.68 | 0.39 | 0.96 | 0.58 | 0.51 | 0.02 | 0.62 | 0.00 | 0.02 |
+| Top-down | Old proposer | 0.48 / 0.31 | 0.22 | 0.65 | 0.40 | 0.26 | 0.00 | 0.00 | 0.19 | 0.00 |
+|  | Tiles, no starter list | 0.54 / 0.16 | 0.10 | 0.47 | 0.00 | 0.17 | 0.00 | 0.00 | 0.03 | 0.00 |
+|  | `confirm` | 0.49 / 0.14 | 0.09 | 0.40 | 0.00 | 0.15 | 0.00 | 0.00 | 0.09 | 0.00 |
+|  | `add_all` | 0.49 / 0.14 | 0.09 | 0.41 | 0.00 | 0.15 | 0.00 | 0.00 | 0.06 | 0.00 |
+|  | `only` | 0.52 / 0.24 | 0.14 | 0.65 | 0.00 | 0.22 | 0.00 | 0.00 | 0.11 | 0.00 |
+
+- **A longer list finds more classes but does not give better labels from above.** At eye level the
+  mean AP50 rises from 0.32 to 0.36 or 0.37. At the high angle it hardly changes. Top-down it falls
+  from 0.22 to 0.10 without a starter list, and to 0.14 with `only`.
+- **Unrelated names take boxes away.** From above, the detector gave 1,589 of 3,713 true objects a name
+  such as "traffic light" or "street light". At eye level it was 53 of 4,286. `only` prevents this, and
+  car returns to 0.65.
+- **More names also lower the scores.** With `only`, 3 truck boxes from above reach the score that the
+  tracker needs. With the old four-class list it was 90. So truck stays at 0.
+- **Worse at eye level too:** bus falls from 0.54 to between 0.38 and 0.46.
+- `only` was added after seeing the first results, so it was not chosen blindly. All results come from
+  one street.
+
+No starter list is used by default, because the right one depends on the footage. For road footage, set
+`propose: {scene: road, starter: only}`. For views from above, keep the list as short as possible.
 
 ### Asking a model what each object is
 
