@@ -1,49 +1,128 @@
-# Perceptra
+<a id="readme-top"></a>
 
-Perceptra turns ordinary video, filmed from any angle by a phone, a drone or a robot's camera, into
-a COCO and YOLO dataset. It is for people who train object detectors for robots and drones and do
-not want to draw every box by hand. Models that run on your own GPU propose the classes, find the
-objects and follow them through the clip. Every exported label can be traced back to its frame, its
-original timestamp and the exact model runs that made it.
+<div align="center">
 
-**This is an early version, and its labels need checking before you train on them.** Accuracy has
-only been measured on simulated video, where cars scored best and several classes were often wrong
-or missed. On the real drone clip, most bus and truck labels looked wrong. The numbers are in
-[docs/results.md](docs/results.md).
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![Apache 2.0 License][license-shield]][license-url]
 
-[FEATURES.md](FEATURES.md) lists what works and how it was checked, [ISSUES.md](ISSUES.md) the open
-problems, and [WIP.md](WIP.md) the unfinished work.
+<h1>Perceptra</h1>
 
-## Architecture
+<p>
+  <strong>From raw video to a labelled dataset for robot vision.</strong>
+  <br />
+  Models on your own GPU propose the classes, find the objects and follow them through the clip.
+  <br />
+  <br />
+  <a href="docs/usage.md"><strong>Read the guide »</strong></a>
+  <br />
+  <br />
+  <a href="#experiments">Experiments</a>
+  &middot;
+  <a href="#results">Results</a>
+  &middot;
+  <a href="https://github.com/Vanthoff007/VLM-based-dataset-generation/issues">Report a bug</a>
+</p>
 
-![A video goes through class proposal, object detection, tracking and quality checks, a person corrects doubtful labels in CVAT, and the result is a COCO and YOLO dataset.](docs/architecture.svg)
+</div>
 
-The class check is not in the diagram because it only runs when you ask for it. The second detector
-and the masks are not in it because they have only been tested with made-up models.
+<details>
+  <summary>Table of contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About the project</a>
+      <ul>
+        <li><a href="#summary">Summary</a></li>
+        <li><a href="#the-idea-in-more-detail">The idea in more detail</a></li>
+        <li><a href="#tech-stack">Tech stack</a></li>
+      </ul>
+    </li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#getting-started">Getting started</a></li>
+    <li><a href="#experiments">Experiments</a></li>
+    <li>
+      <a href="#results">Results</a>
+      <ul>
+        <li><a href="#known-limits">Known limits</a></li>
+      </ul>
+    </li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#documentation">Documentation</a></li>
+    <li><a href="#licence">Licence</a></li>
+  </ol>
+</details>
 
-| Stage | What it does | Code in `src/perceptra/` |
-|---|---|---|
-| Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
-| Propose | A vision-language model suggests classes and writes them to a YAML file. At eye level it looks at full frames and zoomed-in tiles; in the other views it looks at four full frames, because longer lists did not help there. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
-| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
-| Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
-| Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
-| Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
-| Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
-| Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
-| Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
-| Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. On simulated clips it doubted 43 of 56 wrong tracks and 3 of 72 right ones. | `classcheck.py`, `duplicates.py`, `scorecheck.py` |
-| Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. OWLv2 was [compared with the main detector](docs/detectors.md) on simulated video; the masks were tested only with made-up models. | `second.py`, `models/owlv2.py`, `models/sam2.py` |
+## About the project
 
-`pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
-through the store (`store.py`), and nothing in it is ever overwritten. A stage that has already run
-with the same input, model and settings is not run again (`runs.py`). Only one large model is on the
-GPU at a time. [Known limits](#known-limits) lists what is not supported yet.
+Can a robot's own video become training data **without drawing every box by hand**? Perceptra turns
+ordinary video, filmed from any angle by a phone, a drone or a robot's camera, into a COCO and YOLO
+dataset. It is for people who train object detectors for robots and drones, and it runs on a laptop
+GPU with 4 GB of memory.
 
-## Tech stack
+### Summary
 
-Python 3.12 or later, on Linux with an NVIDIA GPU. The versions are those in [uv.lock](uv.lock). The
-exact model revisions are in [src/perceptra/default.yaml](src/perceptra/default.yaml).
+**The idea.** A vision-language model looks at the clip and suggests what to label. An
+open-vocabulary detector finds those classes, a tracker gives each object one identity, and checks
+mark doubtful labels for a person to correct.
+
+**The result.** The whole pipeline works, but its labels need checking before you train on them. On
+simulated video, cars come out best and several classes are often wrong or missed.
+
+| Default labels, simulated video | Eye level | High angle | Top-down |
+|---|---|---|---|
+| Labels that are right (precision) | 78% | 72% | 48% |
+| Objects that are found (recall) | 53% | 70% | 31% |
+| AP50 for cars | 0.69 | 0.96 | 0.65 |
+| Mean AP50 over all seven road classes | 0.36 | 0.40 | 0.22 |
+
+Scored on three AirSim clips of 250 frames each, all showing the same street.
+
+**What we learned**
+
+- The class list decides a lot. A class that is not on it is never labelled, but a long list makes the
+  labels from above worse.
+- No detector wins in every view. One trained on real drone photos is far better from straight above and
+  worse elsewhere.
+- Asking a vision-language model about each tracked object finds many of the wrong labels and doubts
+  few of the right ones.
+- A detector can learn from these labels, but it learns clearly more from exact ones.
+
+**Status: early version.** Accuracy has only been measured on one simulated street. On a real drone
+clip, most bus and truck labels looked wrong.
+
+### The idea in more detail
+
+Robots record far more video than anyone can label. Foundation models can name and find objects they
+were never trained on, but each of them makes mistakes, so Perceptra is built around three rules:
+
+- **Every label can be traced.** It leads back to its frame, its original timestamp and the exact
+  model runs that made it. Nothing in the record store is ever overwritten.
+- **Doubtful labels are marked, not hidden.** A person can correct them, or you can export only the
+  labels that pass.
+- **Models can be swapped.** Each one sits behind a small interface and is chosen in the settings, for
+  one camera view if needed.
+
+### Tech stack
+
+[![Python][python-shield]][python-url]
+[![PyTorch][pytorch-shield]][pytorch-url]
+[![Hugging Face][hf-shield]][hf-url]
+[![OpenCV][opencv-shield]][opencv-url]
+[![NumPy][numpy-shield]][numpy-url]
+[![DuckDB][duckdb-shield]][duckdb-url]
+[![uv][uv-shield]][uv-url]
+
+Python 3.12 or later, on Linux with an NVIDIA GPU. The main models are Qwen3.5-4B for class proposals,
+LLMDet for detection and BoT-SORT for tracking.
+
+<details>
+<summary>All models and libraries, with versions and licences</summary>
+
+<br />
+
+The versions are those in [uv.lock](uv.lock). The exact model revisions are in
+[src/perceptra/default.yaml](src/perceptra/default.yaml).
 
 | Job | Tool or model | Version | Licence |
 |---|---|---|---|
@@ -66,204 +145,191 @@ exact model revisions are in [src/perceptra/default.yaml](src/perceptra/default.
 | Upload | huggingface_hub | 2.8.0 | Apache-2.0 |
 | Tests and lint | pytest, pytest-cov, Ruff | 9.2.0, 7.1.0, 0.17.8 | MIT |
 
-PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, under other
-licences. [THIRD_PARTY_LICENCES.md](THIRD_PARTY_LICENCES.md) explains this.
+PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, under other licences.
+[THIRD_PARTY_LICENCES.md](THIRD_PARTY_LICENCES.md) explains this.
 
-## Install
+</details>
 
-You need Linux, Python 3.12 and [uv](https://docs.astral.sh/uv/). The defaults were chosen for an
-NVIDIA GPU with 4 GB of memory. The first run downloads about 10 GB of model weights.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-```bash
-uv sync
-```
+## Architecture
 
-## Run
+![A video goes through class proposal, object detection, tracking and quality checks, a person corrects doubtful labels in CVAT, and the result is a COCO and YOLO dataset.](docs/architecture.svg)
 
-Put clips in `data/raw/` and give each one a view in `data/raw/clips.yaml`:
+1. **Propose.** Qwen3.5-4B looks at the clip and writes a class list that you can edit.
+2. **Detect.** LLMDet finds those classes: on the full frame at eye level, and on overlapping tiles plus
+   the full frame for views from above, where objects are small.
+3. **Track.** BoT-SORT gives each object one identity and corrects for camera motion.
+4. **Check.** Fixed rules mark each label as passed or doubtful, without changing it.
+5. **Review.** A person can correct the doubtful labels in CVAT. This was tested with files only, not
+   yet in CVAT itself.
+6. **Export.** The result is a COCO and YOLO dataset with a provenance file and a preview video.
 
-```yaml
-my_clip.mp4:
-  view: high-angle   # eye-level, high-angle or top-down
-```
+Not in the diagram: the class check, which runs only when you ask for it, and the `cross-check` and `mask`
+commands, which have only been tested with made-up models.
 
-Then process the whole folder:
+<details>
+<summary>Every stage, with its code</summary>
 
-```bash
-uv run perceptra run data/raw
-```
+<br />
 
-The two sample clips are not in git. [data/raw/SOURCES.md](data/raw/SOURCES.md) says where to get
-them. You find the results here:
+| Stage | What it does | Code in `src/perceptra/` |
+|---|---|---|
+| Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
+| Propose | A vision-language model suggests classes and writes them to a YAML file. At eye level it looks at full frames and zoomed-in tiles; in the other views it looks at four full frames, because longer lists did not help there. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
+| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
+| Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
+| Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
+| Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
+| Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
+| Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
+| Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
+| Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. On simulated clips it doubted 43 of 56 wrong tracks and 3 of 72 right ones. | `classcheck.py`, `duplicates.py`, `scorecheck.py` |
+| Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. OWLv2 was [compared with the main detector](docs/detectors.md) on simulated video; the masks were tested only with made-up models. | `second.py`, `models/owlv2.py`, `models/sam2.py` |
 
-- `classes/`: one class list per clip. Edit it and run the same command again. Only the stages
-  that depend on it are repeated. An optional `prompt` per class changes the words given to the
-  detector without changing the class name.
-- `outputs/previews/`: the clip with its labels drawn on.
-- `outputs/datasets/<version>/`: `annotations/` (COCO), `images/`, `labels/` and `data.yaml`
-  (YOLO), and `provenance.json`. The validation part is the end of the clip, because a random
-  split would put nearly identical frames on both sides.
+`pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
+through the store (`store.py`). A stage that has already run with the same input, model and settings is
+not run again (`runs.py`). Only one large model is on the GPU at a time.
 
-To check the classes before detection starts, run `propose` first:
+</details>
 
-```bash
-uv run perceptra propose data/raw
-```
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-To also send each finished dataset to a private Hugging Face repository, sign in once with
-`uv run hf auth login` and add `--upload`:
+## Getting started
 
-```bash
-uv run perceptra run data/raw --upload
-```
+You need Linux, Python 3.12, [uv](https://docs.astral.sh/uv/) and an NVIDIA GPU with at least 4 GB of
+memory. The first run downloads about 10 GB of model weights.
 
-`uv run perceptra upload <dataset version>` does the same for a dataset you already have. See
-[docs/demo.md](docs/demo.md) for showing the results to other people and for what to check before
-making a dataset public.
+1. Clone the repository and install it:
 
-Other commands:
+   ```bash
+   git clone https://github.com/Vanthoff007/VLM-based-dataset-generation.git
+   cd VLM-based-dataset-generation
+   uv sync
+   ```
 
-```bash
-uv run perceptra list
-```
+2. Put a clip in `data/raw/` and give it a view in `data/raw/clips.yaml`:
 
-```bash
-uv run perceptra validate <dataset version>
-```
+   ```yaml
+   my_clip.mp4:
+     view: high-angle   # eye-level, high-angle or top-down
+   ```
 
-```bash
-uv run perceptra trace <dataset version> <COCO annotation id>
-```
+3. Propose the classes, then check the list in `classes/`. For views from above, keep it short:
 
-## Checking and correcting labels
+   ```bash
+   uv run perceptra propose data/raw
+   ```
 
-`run` marks every label as passed or doubtful. To see the counts again:
+4. Make the dataset:
 
-```bash
-uv run perceptra check <recording id>
-```
+   ```bash
+   uv run perceptra run data/raw
+   ```
 
-A dataset normally contains all labels. This writes one with only those that passed, and records
-the choice in the dataset:
+The dataset is in `outputs/datasets/` and a video with the labels drawn on in `outputs/previews/`.
+[docs/usage.md](docs/usage.md) covers everything else: correcting labels, settings, uploading and
+measuring quality.
 
-```bash
-uv run perceptra export <recording id> --labels passed
-```
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-**A passed label is not a proven one.** [docs/quality.md](docs/quality.md) says what the checks
-look at, how well they work, and which checks are off because they did not help.
+## Experiments
 
-To have the vision-language model look at each tracked object first, run this before the export. It
-takes 2 to 3 minutes for a clip of 250 frames and marks more wrong labels as doubtful:
+All of these use **three simulated AirSim clips of one street**, 250 frames each, where the simulator
+gives the exact box of every object. The models never see those boxes. Each training ran once, so small
+differences may be chance. Nothing here says how well Perceptra does on real video.
 
-```bash
-uv run perceptra check-classes <recording id>
-```
+A label is right if its class matches and it overlaps the true box by at least half. Precision is the
+share of labels that are right, recall the share of objects that are found, and AP50 combines both.
 
-Neighbouring video frames are often nearly the same. To leave such frames out of the dataset, put
-`export: {thin: {use: true}}` in your own settings file.
+The experiments use different parts of the clips, so compare rows within a table, not between tables.
 
-To correct labels by hand in [CVAT](https://www.cvat.ai/), write the doubtful ones, a few random
-passed ones and their frames to a folder. `HOW_TO.txt` in that folder explains the steps:
+### 1. Does a longer class list give better labels?
 
-```bash
-uv run perceptra review-export <recording id> --max-frames 20
-```
+Only at eye level. The first class finder asks one question about four full frames. The newer one also
+looks at zoomed-in tiles, which finds more classes from straight above. With a starter list of road
+classes it finds all seven in every view.
 
-Read the corrected file back. The old labels stay in the store, the corrections are added next to
-them, and you get a new dataset version. This was tested with files only, not yet in CVAT itself:
+| Class finder | Classes found, of 7<br/>(eye / high / top) | Mean AP50<br/>eye level | Mean AP50<br/>high angle | Mean AP50<br/>top-down |
+|---|---|---|---|---|
+| Four full frames | 5 / 4 / 4 | 0.32 | **0.40** | **0.22** |
+| Zoomed-in tiles | 5 / 4 / 6 | 0.36 | **0.40** | 0.10 |
+| Tiles, only classes from the starter list | 7 / 7 / 7 | **0.37** | 0.39 | 0.14 |
 
-```bash
-uv run perceptra review-import <folder> <corrected file>
-```
+From above, unrelated names such as "street light" take boxes away from real objects. So tiles are
+used at eye level and four full frames in the other views. Details:
+[docs/results.md](docs/results.md#longer-class-lists).
 
-### Second detector and masks
+### 2. Which detector works best from which view?
 
-These two commands are tested only with made-up models. Each downloads its own weights the first time.
-Their results are stored, but exports do not use them yet. OWLv2 can also replace the main detector for
-one view: [docs/detectors.md](docs/detectors.md) has its scores and the settings.
+Mean AP50 on the last 30% of each clip, over the classes listed for that clip:
 
-```bash
-uv run perceptra cross-check <recording id>
-```
+| Detector | Eye level | High angle | Top-down | Time per clip | GPU memory |
+|---|---|---|---|---|---|
+| **LLMDet** (default) | **0.39** | **0.87** | 0.57 | 4 to 23 min | 2.3 GB |
+| OWLv2 | 0.24 | **0.87** | 0.45 | 1 to 6 min | 0.7 GB |
+| RF-DETR Small, trained on real drone photos | 0.05 | 0.47 | **0.83** | 1 min or less | 0.2 GB |
 
-```bash
-uv run perceptra mask <recording id>
-```
+RF-DETR is a clear win from straight above, with 0.98 for cars against 0.60. It knows only cars, trucks,
+buses and motorcycles, and its weights are not in this repository, so LLMDet stays the default. Details:
+[docs/detectors.md](docs/detectors.md).
 
-`cross-check` asks a second detector, OWLv2, whether it finds the same class at the same place.
-MM Grounding DINO can be chosen instead, but it is closely related to LLMDet, so their agreement
-is weak evidence. `mask` draws an outline for every label with SAM 2.1.
+### 3. Can a vision-language model find the wrong labels?
 
-## Settings
+Often, yes. `check-classes` shows Qwen3.5-4B pictures of each tracked object without its label. It
+doubted 43 of 56 wrong tracks and only 3 of 72 right ones. Another 117 tracks were too small or cut off
+to ask about.
 
-All settings and their meaning are in [src/perceptra/default.yaml](src/perceptra/default.yaml).
-Put only what you want to change in your own file:
+| Precision / recall, all classes | Before | Without doubtful labels |
+|---|---|---|
+| Eye level | 0.75 / 0.49 | 0.83 / 0.48 |
+| High angle | 0.72 / 0.70 | 0.81 / 0.69 |
+| Top-down | 0.48 / 0.31 | 0.63 / 0.31 |
 
-```bash
-uv run perceptra --config my_settings.yaml run data/raw
-```
+It takes 2 to 3 minutes per clip and is off by default. These labels were made with the first class finder
+in every view. Details: [docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is).
 
-If the GPU runs out of memory while classes are proposed, another program is probably using some of
-it. Close it, or show smaller pictures: `propose: {image_side: 448}` at eye level and
-`propose: {together: {image_side: 384}}` in the other views. `class_check` has its own size,
-`crop_side`.
+### 4. Can a detector learn from these labels?
 
-The view decides the detection mode: full frame at eye level, tiles for high-angle and top-down
-clips, where objects are small. To use a different model, write a class with the small interface
-in `src/perceptra/models/__init__.py`, register it there and name it in the settings.
+Yes, but less than from exact ones. RF-DETR Small was trained on the first 60% of each clip and scored
+against exact labels on the last 30%. Mean AP50:
 
-## Measuring quality
+| Trained on | Frames | Eye level | High angle | Top-down |
+|---|---|---|---|---|
+| Exact labels | 450 | **0.44** | **0.90** | **0.65** |
+| Perceptra's labels | 450 | 0.31 | 0.78 | 0.40 |
+| Only those that pass the checks | 450 | 0.35 | 0.85 | 0.32 |
+| Near-identical frames left out | 246 | 0.27 | 0.69 | 0.38 |
+
+Much of the gap comes from classes that were missing from the class list. Where a class is on the list,
+the result is often close. Training and test frames show the same street. Details:
+[docs/training.md](docs/training.md).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Results
+
+### Default labels, by class
+
+AP50 on the three simulated clips, over all frames:
+
+| View | Car | Truck | Bus | Person | Motorcycle | Bicycle | Van |
+|---|---|---|---|---|---|---|---|
+| Eye level | 0.69 | 0.29 | 0.46 | 0.60 | 0.46 | 0 | 0 |
+| High angle | 0.96 | 0.68 | 0.55 | 0.60 | 0 | 0 | 0 |
+| Top-down | 0.65 | 0.40 | 0.26 | 0 | 0.19 | 0 | 0 |
+
+A 0 often means that the class was not on the clip's list, so it could not be found.
 
 ### Real video
 
-Pick evenly spaced frames, draw the boxes by hand in any tool that writes COCO, and score:
+**Accuracy on real video has not been measured.** An AI assistant, not a person, looked at samples from two
+clips, so these are opinions: 21 of 22 bus labels and 11 of 12 truck labels in the drone clip looked wrong,
+and about half of the sampled cars. In 40 labels from the phone clip, one was clearly wrong.
 
-```bash
-uv run perceptra pick-frames <recording id> --count 20
-```
+All numbers are in [docs/results.md](docs/results.md).
 
-```bash
-uv run perceptra eval <recording id> --labels hand_labels/<recording id>/labels.json
-```
-
-Frames you have not marked as `reviewed` are not scored. Label frames without looking at the
-model's output first, or the score will flatter the model.
-
-### AirSim recordings
-
-[docs/airsim_recording.md](docs/airsim_recording.md) describes what to record.
-[docs/airsim_setup.md](docs/airsim_setup.md) has the settings, the commands and a helper that writes
-the two extra files.
-
-An AirSim recording folder goes through the same `run` command. It needs `airsim_rec.txt`,
-`images/` with scene (type 0) and segmentation (type 5) images of the same size, and two files:
-
-```
-labels.json  {"background_rgb": [0,0,0], "objects": [{"id": 1, "rgb": [255,0,0], "name": "car_1", "class": "car"}]}
-clip.json    {"shot": "phone" | "drone_high" | "drone_top", "source": "AirSim", "simulated": true}
-```
-
-A second layout works as well: a folder with numbered images in `rgb/` and `seg/`, `objects.json`
-(name, class and colour of each object) and `camera.csv` (time and camera angle of each frame).
-The view then comes from the camera angle.
-
-The segmentation images give exact boxes, masks and identities. The models never see them.
-Then:
-
-```bash
-uv run perceptra eval
-```
-
-This prints precision, recall, AP50 and identity switches per class and view. An object with fewer
-visible pixels than `airsim.min_object_pixels` counts neither for nor against the models. The first run
-creates `class_mapping.yaml`, which links proposed names to the names in `labels.json`. Check it
-and run the command again. Classes that are not mapped are listed and not scored. Results from
-AirSim are always marked as simulated. They say nothing certain about real video.
-
-Perceptra does not start AirSim. Close it before a run, since a 4 GB GPU cannot hold both.
-
-## Known limits
+### Known limits
 
 - From straight above, the default detector misses a third of the cars. A detector you train on real drone
   photos did much better in the simulator ([docs/detectors.md](docs/detectors.md)).
@@ -274,12 +340,70 @@ Perceptra does not start AirSim. Close it before a run, since a 4 GB GPU cannot 
 - Tracks are not joined again after an object has been out of sight for more than a second.
 - Class lists belong to one clip, so datasets from different clips are not merged.
 
-## Development
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-```bash
-uv run pytest
-```
+## Roadmap
 
-```bash
-uv run ruff check
-```
+- [x] Class proposals, detection, tracking, checks and export from one command
+- [x] Scores against exact labels from AirSim
+- [x] Class check with a vision-language model
+- [x] Comparison of detectors, and training on Perceptra's labels
+- [ ] Test on real video with labels made by people
+- [ ] A better detector from above that also knows people, bicycles and vans
+- [ ] Corrections tried in CVAT itself
+- [ ] Masks in the exported datasets
+- [ ] ROS bags, depth cameras and LiDAR
+
+[WIP.md](WIP.md) has the current work and [ISSUES.md](ISSUES.md) the open problems.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Documentation
+
+| Document | What is in it |
+|---|---|
+| [docs/usage.md](docs/usage.md) | how to install, run, correct labels, change settings and measure quality |
+| [docs/results.md](docs/results.md) | all scores |
+| [docs/quality.md](docs/quality.md) | the quality checks and how well they work |
+| [docs/detectors.md](docs/detectors.md) | comparison of detectors |
+| [docs/training.md](docs/training.md) | training a detector on the labels and on real drone photos |
+| [docs/demo.md](docs/demo.md) | showing results and making a dataset public |
+| [docs/airsim_recording.md](docs/airsim_recording.md) | what to record in AirSim |
+| [docs/airsim_setup.md](docs/airsim_setup.md) | AirSim settings and commands |
+| [data/raw/SOURCES.md](data/raw/SOURCES.md) | where the sample clips come from |
+| [FEATURES.md](FEATURES.md) | what works and how it was checked |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Licence
+
+The code is under the Apache License 2.0 (see [LICENSE](LICENSE)). Model weights, libraries and sample
+clips are not included and keep their own licences: see
+[THIRD_PARTY_LICENCES.md](THIRD_PARTY_LICENCES.md) and [data/raw/SOURCES.md](data/raw/SOURCES.md).
+The drone photos used for training are credited in
+[docs/training.md](docs/training.md#training-on-real-drone-photos).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+[forks-shield]: https://img.shields.io/github/forks/Vanthoff007/VLM-based-dataset-generation.svg?style=for-the-badge
+[forks-url]: https://github.com/Vanthoff007/VLM-based-dataset-generation/forks
+[stars-shield]: https://img.shields.io/github/stars/Vanthoff007/VLM-based-dataset-generation.svg?style=for-the-badge
+[stars-url]: https://github.com/Vanthoff007/VLM-based-dataset-generation
+[issues-shield]: https://img.shields.io/github/issues/Vanthoff007/VLM-based-dataset-generation.svg?style=for-the-badge
+[issues-url]: https://github.com/Vanthoff007/VLM-based-dataset-generation/issues
+[license-shield]: https://img.shields.io/github/license/Vanthoff007/VLM-based-dataset-generation.svg?style=for-the-badge
+[license-url]: LICENSE
+[python-shield]: https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white
+[python-url]: https://www.python.org/
+[pytorch-shield]: https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white
+[pytorch-url]: https://pytorch.org/
+[hf-shield]: https://img.shields.io/badge/Transformers-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black
+[hf-url]: https://huggingface.co/docs/transformers
+[opencv-shield]: https://img.shields.io/badge/OpenCV-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white
+[opencv-url]: https://opencv.org/
+[numpy-shield]: https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white
+[numpy-url]: https://numpy.org/
+[duckdb-shield]: https://img.shields.io/badge/DuckDB-FFF000?style=for-the-badge&logo=duckdb&logoColor=black
+[duckdb-url]: https://duckdb.org/
+[uv-shield]: https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white
+[uv-url]: https://docs.astral.sh/uv/
