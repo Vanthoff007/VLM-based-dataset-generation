@@ -17,6 +17,7 @@ from perceptra.samples import crop_sample, flip, random_window
 
 log = logging.getLogger("perceptra")
 PROGRESS_SECONDS = 30
+NO_SCORE = -15.0  # before the sigmoid: a score of 0.0000003, still safe to take the logarithm of
 
 
 def learning_rate(step, steps, warmup):
@@ -46,22 +47,26 @@ class Crops(torch.utils.data.Dataset):
         image = cv2.imread(str(sample["path"]))
         if image is None:
             raise ValueError(f"cannot read {sample['path']}")
-        window = random_window(image.shape[1], image.shape[0], sample["objects"], rng, settings)
+        window = random_window(image.shape[1], image.shape[0], sample["objects"], rng,
+                               {**settings, "crop": sample.get("crop", settings["crop"])})
         image, objects = crop_sample(image, sample["objects"], window, settings["side"],
                                      settings["min_visible"])
         for axis in (1, 0) if settings["flip_vertical"] else (1,):
             if rng.random() < 0.5:
                 image, objects = flip(image, objects, axis)
         image = np.clip(image * rng.uniform(0.7, 1.3) + rng.uniform(-20, 20), 0, 255)
-        return rfdetr.to_tensor(image.astype(np.uint8)), self._target(objects)
+        return rfdetr.to_tensor(image.astype(np.uint8)), self._target(objects, sample)
 
-    def _target(self, objects):
+    def _target(self, objects, sample):
         side = self.settings["side"]
         boxes = [((x1 + x2) / 2 / side, (y1 + y2) / 2 / side, (x2 - x1) / side, (y2 - y1) / side)
                  for x1, y1, x2, y2 in (o["box"] for o in objects)]
-        return {"class_labels": torch.tensor([self.number[o["name"]] for o in objects],
-                                             dtype=torch.int64),
-                "boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4)}
+        target = {"class_labels": torch.tensor([self.number[o["name"]] for o in objects],
+                                               dtype=torch.int64),
+                  "boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4)}
+        if "labelled" in sample:
+            target["labelled"] = torch.tensor([name in sample["labelled"] for name in self.number])
+        return target
 
 
 def _together(items):
@@ -89,6 +94,24 @@ def _follow(average, model, share):
             a.lerp_(b, 1 - share)
         else:
             a.copy_(b)
+
+
+def only_labelled(loss_function):
+    """A loss that leaves alone the classes a picture has no labels for.
+
+    Someone on foot in a picture with labels for vehicles only is not background. Scores of such
+    classes are replaced by a constant close to zero, so they add no loss and no gradient.
+    """
+    def apply(logits, labels, device, boxes, config, every_logits, every_boxes, first_logits,
+              first_boxes):
+        if any("labelled" in t for t in labels):
+            skip = ~torch.stack([t["labelled"] for t in labels])[:, None]  # picture, box, class
+            logits, every_logits, first_logits = (
+                None if x is None else x.masked_fill(skip, NO_SCORE)
+                for x in (logits, every_logits, first_logits))
+        return loss_function(logits, labels, device, boxes, config, every_logits, every_boxes,
+                             first_logits, first_boxes)
+    return apply
 
 
 def _loss(model, pixels, targets, settings, device):
@@ -135,6 +158,11 @@ def _step(model, optimiser, batches, settings, device):
     return total
 
 
+def _identity(sample):
+    more = {k: sample[k] for k in ("labelled", "crop") if k in sample}
+    return [sample["path"].name, sample["objects"], *([more] if more else [])]
+
+
 def train_detector(samples, names, settings, out, stop_after=None):
     """Train on `samples` and write the averaged model to `out`. Returns a report.
 
@@ -142,7 +170,7 @@ def train_detector(samples, names, settings, out, stop_after=None):
     """
     if not samples:
         raise ValueError("there is nothing to train on")
-    key = key_of(samples=[[s["path"].name, s["objects"]] for s in samples], names=names,
+    key = key_of(samples=[_identity(s) for s in samples], names=names,
                  settings={k: v for k, v in settings.items() if k not in ("workers", "save_every")})
     out.mkdir(parents=True, exist_ok=True)
     done, state_file = out / "training.json", out / "state.pt"
@@ -154,6 +182,7 @@ def train_detector(samples, names, settings, out, stop_after=None):
     torch.manual_seed(settings["seed"])
     model = rfdetr.with_classes(rfdetr.load_pretrained(settings), names).to(device).train()
     average = copy.deepcopy(model).eval()
+    model.loss_function = only_labelled(model.loss_function)
     optimiser = torch.optim.AdamW(_groups(model, settings), weight_decay=settings["weight_decay"])
     start, seconds, losses = 0, 0.0, []
     if state_file.exists():

@@ -1,0 +1,37 @@
+# A short training to see whether the top-down detector can also learn people.
+# Written before the training. Run it with tools/people_trial.py; docs/training.md explains it.
+train:
+  weights: outputs/models/songdo   # goes on from the detector trained on Songdo
+  revision: null
+  flip_vertical: true
+  steps: 1400            # about 30 minutes on a 4 GB RTX A500
+  save_every: 100
+  # batch 2 and side 512 come from default.yaml and need 3.6 GB of GPU memory
+
+classes: [car, truck, bus, motorcycle, person]   # no data here for vans and bicycles
+
+# A set lists only the classes it labels. The others may be in its pictures all the same, so
+# training leaves them alone there instead of taking them for background.
+sets:
+  songdo:                # vehicles only; its vans are labelled as cars
+    coco: data/songdo/test/coco_annotations.json
+    images: data/songdo/test/images
+    classes: {car: car, truck: truck, bus: bus, motorcycle: motorcycle}
+  kios:                  # people only
+    voc: data/bench/kios-people/labels/Annotations/VOC
+    images: data/bench/kios-people/pictures
+    classes: {people: person}
+    crop: 320            # people are about 14 pixels long here, so they are enlarged more
+    pictures: 1084       # as many as in the other set, spread over the clips that are left
+    clip: '^\d+_(.+?)(?:_\d+)?(?:_crop)?$'
+    # Whole clips, for a check. 0008 goes on where 0007 ends, so they stay together.
+    hold_out: [people_0007, people_0008]
+    # By eye: the boxes of the first four lie beside the people or on empty ground, and the last
+    # three are filmed at a slant.
+    leave_out: [ppl, ppl_2, ppl_3, ppl_4, people_0049, people_0050, people_0085]
+
+# One real clip: VisDrone-MOT validation, straight down, 46 frames with 151 people. Test only.
+rule:                    # all three, or the full training does not start
+  person_recall: 0.30    # more than this, which LLMDet reaches
+  person_precision: 0.09 # at least
+  car_ap50_drop: 0.02    # at most, against the detector in use, which has 0.793 there

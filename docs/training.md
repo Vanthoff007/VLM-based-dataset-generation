@@ -89,3 +89,41 @@ version 2, 2026, <https://doi.org/10.5281/zenodo.21728430>, licence
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The page names its authors. The pictures were
 cropped, scaled and flipped for training. Neither the data nor the trained weights are in this
 repository.
+
+## People from above: a trial on two sets
+
+The detector from the last section knows vehicles only, and the other models miss most people in
+straight-down views. This trial checks whether the same small model can learn both. The settings, the
+pictures and the rule for going on were written down before the training, in
+[configs/people_from_above.yaml](../configs/people_from_above.yaml).
+
+**The second set** is the
+[Small Object Aerial Person Detection Dataset](https://doi.org/10.5281/zenodo.7740081) (CC BY 4.0),
+real drone pictures with boxes around people only. We looked at pictures from each of its 12 clips:
+
+- **Used:** 5 clips with steep views. Three are for training (1,084 pictures, about 15,000 people).
+  The other two show one place in one go and are held out together. Part of that place is also in the
+  training clips.
+- **Left out:** 4 clips whose boxes lie on empty ground or water beside the people, and 3 filmed at a
+  slant.
+- **Its COCO files are unusable:** they give every picture the same file name. We read the VOC files.
+
+People are about 14 pixels long in most of these clips, and 36 in the real test clip. Cut-outs from
+this set are therefore enlarged more.
+
+**Classes that one set does not label.** Songdo labels vehicles and the other set labels people, but
+both kinds are in the pictures of both. Counting a person without a box as background would teach the
+model to miss people. So for each picture, the classes its set does not label are left out of the
+loss: they teach nothing there, neither right nor wrong. Vans count as cars, as in Songdo, and there is
+no data for bicycles.
+
+**The rule.** The trial takes about 30 minutes. A full training follows only if all three hold on one
+real straight-down clip that no training has seen (VisDrone-MOT validation, 46 frames, 151 people):
+
+| | Needed | Before the trial |
+|---|---|---|
+| People found | more than 30% | 29.8% |
+| Person boxes that are right | at least 9% | 9.1% |
+| AP50 of cars | at least 0.773 | 0.793 |
+
+One clip with 151 people is little, so a pass is a reason to train longer, not a proof.

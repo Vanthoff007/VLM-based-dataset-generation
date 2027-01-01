@@ -12,6 +12,8 @@ from perceptra.models import release_gpu
 from perceptra.samples import square
 from perceptra.tiling import Box
 
+UNUSED = "N/A"  # the public weights call several class numbers this
+NEW_CLASS_BIAS = -4.6  # a score of 0.01
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 
@@ -22,22 +24,29 @@ def load_pretrained(settings):
                                                     revision=settings["revision"])
 
 
-def _smaller(layer, rows):
+def _with_rows(layer, rows):
+    """The rows of a layer that are asked for. None gives one that scores everything low."""
     new = nn.Linear(layer.in_features, len(rows))
     with torch.no_grad():
-        new.weight.copy_(layer.weight[rows])
-        new.bias.copy_(layer.bias[rows])
+        for i, row in enumerate(rows):
+            new.weight[i] = 0 if row is None else layer.weight[row]
+            new.bias[i] = NEW_CLASS_BIAS if row is None else layer.bias[row]
     return new
 
 
 def with_classes(model, names):
-    """Give a model other classes. Those it knows by name keep what it learned about them."""
-    known = {name: int(i) for i, name in model.config.id2label.items()}
-    rows = [known.get(name, 0) for name in names]
-    model.class_embed = _smaller(model.class_embed, rows)
+    """Give a model other classes. Those it knows by name keep what it learned about them.
+
+    A new class starts from the unused one of the public weights, or from scratch without that.
+    """
+    known = {}
+    for i, name in model.config.id2label.items():
+        known.setdefault(name, int(i))
+    rows = [known.get(name, known.get(UNUSED)) for name in names]
+    model.class_embed = _with_rows(model.class_embed, rows)
     heads = model.model.enc_out_class_embed
     for i, head in enumerate(heads):
-        heads[i] = _smaller(head, rows)
+        heads[i] = _with_rows(head, rows)
     model.config.id2label = dict(enumerate(names))
     model.config.label2id = {name: i for i, name in enumerate(names)}
     model.config.num_labels = len(names)
