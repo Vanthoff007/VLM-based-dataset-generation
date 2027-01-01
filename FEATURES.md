@@ -47,7 +47,8 @@ the feature works.
 | Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | Unit tests; run on the AirSim clips, one street only ([docs/training.md](docs/training.md)) |
 | Training a small detector on pictures with a COCO file, to use in the pipeline | `train-files` | `train.py`, `samples.py`, `models/rfdetr.py` | Unit tests; trained on real drone photos. Better than LLMDet top-down, worse in the other views ([docs/detectors.md](docs/detectors.md)) |
 | Open an exported dataset in FiftyOne, as an optional extra | `fiftyone` | `fiftyone_export.py` | Unit tests; tried with the real FiftyOne 1.22 on one dataset of 250 pictures, but not looked at in its app ([docs/usage.md](docs/usage.md#looking-through-a-dataset-in-fiftyone)) |
+| Counting wrong names and missed objects in stored runs | `tools/naming.py` | `naming.py` | Unit tests; run on nine sets ([docs/naming.md](docs/naming.md)) |
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 2 January 2027 all 415 tests passed, without a GPU.
+On 2 January 2027 all 433 tests passed, without a GPU.

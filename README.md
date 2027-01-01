@@ -414,6 +414,7 @@ All numbers are in [docs/results.md](docs/results.md).
 | [docs/quality.md](docs/quality.md) | the quality checks and how well they work |
 | [docs/detectors.md](docs/detectors.md) | comparison of detectors |
 | [docs/benchmark.md](docs/benchmark.md) | scores on real footage that other people labelled |
+| [docs/naming.md](docs/naming.md) | how much better names for vehicles could gain |
 | [docs/training.md](docs/training.md) | training a detector on the labels and on real drone photos |
 | [docs/demo.md](docs/demo.md) | showing results and making a dataset public |
 | [docs/airsim_recording.md](docs/airsim_recording.md) | what to record in AirSim |

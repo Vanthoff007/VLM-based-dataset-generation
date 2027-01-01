@@ -25,6 +25,7 @@ and anything that gets worse is reported too.
 | 5 | Molmo3-4B instead of Qwen3.5-4B | **Not used.** It doubted 29 of 56 wrong labels instead of 43, and fits into 4 GB only with a workaround ([docs/quality.md](docs/quality.md#another-model-for-the-same-questions)) |
 | 6 | Training a small detector on more views and on people from above | **Trial done, not used.** It finds 93 of 151 people in the real clip instead of 45, but with many wrong boxes, and it loses motorcycles and trucks. The clip also lacks labels for many people ([docs/training.md](docs/training.md#result-not-passed-so-the-detector-in-use-stays)) |
 | 7 | Training RF-DETR Large on street pictures, for eye level | **Trial done, not used.** On real street video it is better than LLMDet overall and faster, but it just misses the condition for people, and in the simulated clip it finds fewer of them ([docs/training.md](docs/training.md#result-four-of-five-conditions-met-so-llmdet-stays)) |
+| 8 | A second model that names vehicles | **Measured, not built.** At eye level it could gain little: the vehicles are missed, not misnamed. From straight above, better names for vans and buses could help ([docs/naming.md](docs/naming.md)) |
 
 ## Search for new benchmark data
 

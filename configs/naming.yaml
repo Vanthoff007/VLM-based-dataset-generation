@@ -1,0 +1,52 @@
+# Which stored runs `python tools/naming.py` scores: the default set-up for each view.
+# The ids are those of one laptop; the stores are not in git. Run the sets yourself
+# (docs/usage.md, docs/benchmark.md) and put your own ids here.
+#   labelled   classes the set has labels for; boxes of others count only once names are ignored
+#   same       names counted as another one
+#   limit      lowest score of a box, for single pictures that are not tracked
+#   leave_out  a JSON list of annotation ids, such as boxes in areas marked as unlabelled
+sets:
+  airsim_eye_level:
+    store: data/work/store
+    runs: [run_2cda3a903b52]
+    labelled: &all [person, car, van, truck, bus, motorcycle, bicycle]
+    note: LLMDet, seven road classes
+  airsim_eye_level_own_list:
+    store: data/work/store
+    runs: [run_edcd123efec7]
+    labelled: *all
+    note: LLMDet, the class list proposed for the clip (no truck, no bicycle)
+  airsim_angled:
+    store: outputs/check/work/store
+    runs: [run_6030d5fbbf2f]
+    labelled: *all
+    note: RF-DETR Large, seven road classes (it knows no vans)
+  airsim_top_down:
+    store: data/work/store
+    runs: [run_16ec57c7aa9c]
+    labelled: *all
+    note: drone-photo detector for car, truck, bus and motorcycle (it knows no vans)
+  udacity:
+    store: outputs/bench/udacity/store
+    runs: [run_4ce41f596b49, run_468a64c6d100, run_81efafb34ed7, run_2376cf312267,
+           run_adb12ceb7afa, run_93ad81a2cc87]
+    labelled: [person, car, truck]
+    same: {van: car}
+    note: LLMDet; the set has no name for vans and buses
+  auair:
+    store: outputs/bench/auair/store
+    runs: [run_0d98e5014e2a, run_edfd58320ece, run_317c91316731, run_442c501b81d4,
+           run_f8ba2d88a5b5, run_e11a65d37d5c, run_271505c4d118, run_7328c1016566]
+    labelled: *all
+    note: RF-DETR Large (it knows no vans)
+  drashti:
+    store: outputs/bench/drashti/store
+    runs: [run_3033c3dc3fd3]
+    labelled: [car, van, truck, bus, motorcycle]
+    limit: 0.35
+    note: drone-photo detector (it knows no vans), single pictures
+  visdrone_top_down:
+    store: outputs/bench/visdrone-top/store
+    runs: [run_f95ce825090f]
+    labelled: *all
+    note: drone-photo detector, with LLMDet for vans, people and bicycles
