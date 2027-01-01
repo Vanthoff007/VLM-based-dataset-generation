@@ -13,6 +13,7 @@ from perceptra.airsim import is_airsim_folder
 from perceptra.config import load_config
 from perceptra.evaluate import SIMULATED, evaluate_recordings, format_report, pick_frames
 from perceptra.export import SELECTIONS, trace, validate_dataset
+from perceptra.fiftyone_export import check_records, open_in_fiftyone
 from perceptra.hub import plan_upload, signed_in_user, upload
 from perceptra.ingest import VIEWS
 from perceptra.pipeline import Pipeline
@@ -197,6 +198,14 @@ def cmd_validate(pipe, args):
     return int(bool(problems))
 
 
+def cmd_fiftyone(pipe, args):
+    dataset = open_in_fiftyone(pipe.outputs / "datasets" / args.dataset,
+                               check_records(pipe.store, args.dataset), args.name or args.dataset)
+    print(f"{len(dataset)} pictures added; look at them with "
+          f"`uv run --extra fiftyone fiftyone app launch {dataset.name}`")
+    return 0
+
+
 def cmd_pick(pipe, args):
     run = pipe.store.one("runs", stage="detect", recording_id=args.recording)
     classes = pipe.store.one("class_versions",
@@ -339,6 +348,10 @@ def build_parser():
     sub.add_argument("label", type=int, help="COCO annotation id")
     sub = command("validate", cmd_validate, "Check an exported dataset")
     sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")
+    sub = command("fiftyone", cmd_fiftyone,
+                  "Add an exported dataset to FiftyOne (needs the optional extra of that name)")
+    sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")
+    sub.add_argument("--name", help="name in FiftyOne; default: the dataset's id")
     sub = command("upload", cmd_upload,
                   "Send a finished dataset to a private Hugging Face repository")
     sub.add_argument("dataset", type=dataset_id, help="dataset folder or its id")

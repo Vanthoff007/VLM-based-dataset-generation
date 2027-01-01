@@ -34,6 +34,7 @@ engineer's list, not legal advice.
 | torchvision | BSD-3-Clause |
 | trackers (BoT-SORT) | Apache-2.0 |
 | transformers | Apache-2.0 |
+| fiftyone (optional extra, not installed by default) | Apache-2.0, see the note on MongoDB |
 | hatchling, pytest, pytest-cov, ruff (development only) | MIT |
 
 ## Not purely permissive, and worth knowing
@@ -43,6 +44,9 @@ engineer's list, not legal advice.
   which are GPL. OpenCV's copy is LGPL. Perceptra encodes previews with VP9 (libvpx, BSD) and never calls x264
   or x265. This matters if you **redistribute** the wheels, for example in a container image.
   Building PyAV against your own LGPL FFmpeg avoids it.
+- **MongoDB, only with the optional FiftyOne extra.** FiftyOne itself is Apache-2.0, but its package
+  `fiftyone-db` brings the MongoDB server, which is under the Server Side Public License (SSPL). That is not
+  an open-source licence by the usual definition. It matters if you offer the software as a service.
 - **NVIDIA CUDA libraries.** The Linux build of torch installs NVIDIA's proprietary CUDA
   packages (cuBLAS, cuDNN and others). They are free to use but are not open source. The CPU
   build of torch does without them.

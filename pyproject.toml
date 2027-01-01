@@ -26,11 +26,18 @@ dependencies = [
   "transformers>=5.0",
 ]
 
+[project.optional-dependencies]
+fiftyone = ["fiftyone>=1.22"]
+
 [project.scripts]
 perceptra = "perceptra.cli:main"
 
 [dependency-groups]
 dev = ["pytest", "pytest-cov", "ruff"]
+
+[tool.uv]
+# FiftyOne asks for a second copy of OpenCV, which would overwrite the one used here.
+override-dependencies = ["opencv-python-headless; sys_platform == 'never'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/perceptra"]

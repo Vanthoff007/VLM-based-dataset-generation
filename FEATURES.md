@@ -22,6 +22,7 @@ A real run shows that a feature works, not that its labels are right.
 | Ask Qwen what each tracked object is, and mark disagreements and duplicates as doubtful. Only on request; `class_check.in_run` is off | `check-classes` | `classcheck.py`, `duplicates.py` | Unit tests; real run and scores on the three AirSim clips ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
 | Score the class check against exact labels | `score-checks` | `scorecheck.py` | Unit tests, used on the AirSim clips |
 | Leave out near-identical frames when exporting. Off | setting `export.thin` | `thin.py` | Unit tests; frames counted on the AirSim clips. A detector trained on the remaining frames was a little worse |
+| Let your own trained detector take over the classes it knows in chosen views. On for top-down clips once its weights are there; without them LLMDet does it all | `run`, setting `detect.specialist` | `specialist.py`, `pipeline.py` | Unit tests; real run and scores on the top-down AirSim clip ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)) |
 | Different detector and tracker settings for each view | settings `detect.by_view`, `track.by_view` | `config.py` | Unit tests; not used by default. An example is in [docs/detectors.md](docs/detectors.md) |
 | Pick frames for labelling by hand | `pick-frames` | `cli.py` | Unit tests; no frames have been labelled yet |
 | Send a dataset to a private Hugging Face repository | `upload` | `hub.py` | Unit tests |
@@ -41,8 +42,9 @@ the feature works.
 | Protection of class files a person has edited or approved | `run --propose-again` | `classes.py` | On |
 | Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off. The suggestions were scored: they help from straight above, not in the other views |
 | Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | Unit tests; run on the AirSim clips, one street only ([docs/training.md](docs/training.md)) |
-| Training a small detector on pictures with a COCO file, and using it for one view | `train-files`, setting `detect.by_view` | `train.py`, `samples.py`, `models/rfdetr.py` | Unit tests; trained on real drone photos. Better than LLMDet top-down, worse in the other views ([docs/detectors.md](docs/detectors.md)) |
+| Training a small detector on pictures with a COCO file, to use in the pipeline | `train-files` | `train.py`, `samples.py`, `models/rfdetr.py` | Unit tests; trained on real drone photos. Better than LLMDet top-down, worse in the other views ([docs/detectors.md](docs/detectors.md)) |
+| Open an exported dataset in FiftyOne, as an optional extra | `fiftyone` | `fiftyone_export.py` | Unit tests; tried with the real FiftyOne 1.22 on one dataset of 250 pictures, but not looked at in its app ([docs/usage.md](docs/usage.md#looking-through-a-dataset-in-fiftyone)) |
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 1 January 2027 all 312 tests passed, without a GPU.
+On 1 January 2027 all 331 tests passed, without a GPU.

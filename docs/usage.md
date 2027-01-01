@@ -130,6 +130,31 @@ uv run perceptra mask <recording id>
 MM Grounding DINO can be chosen instead, but it is closely related to LLMDet, so their agreement
 is weak evidence. `mask` draws an outline for every label with SAM 2.1.
 
+### Looking through a dataset in FiftyOne
+
+[FiftyOne](https://docs.voxel51.com/) shows pictures with their boxes in the browser and filters them, for
+example to all doubtful trucks with a low score. It is an optional extra of about 1.5 GB, and the rest of
+Perceptra works without it.
+
+```bash
+uv run --extra fiftyone perceptra fiftyone <dataset version>
+```
+
+```bash
+uv run --extra fiftyone fiftyone app launch <dataset version>
+```
+
+Each box keeps its score, track number, model, model run, and whether it passed the checks (`check`) and why
+not (`reasons`). Pictures also have their split and original timestamp. Only the copy in FiftyOne changes if
+you edit there: nothing comes back into Perceptra. The command never replaces a dataset that FiftyOne
+already has; choose another name with `--name`.
+
+- FiftyOne keeps its database in `~/.fiftyone`, outside this folder, and points to the pictures in
+  `outputs/datasets`, so do not move them.
+- It sends anonymous usage data to its makers. `export FIFTYONE_DO_NOT_TRACK=true` turns this off.
+- It is Apache-2.0, but brings its own copy of MongoDB, which has
+  [another licence](../THIRD_PARTY_LICENCES.md#not-purely-permissive-and-worth-knowing).
+
 ## Settings
 
 All settings and their meaning are in [src/perceptra/default.yaml](../src/perceptra/default.yaml).
@@ -145,7 +170,9 @@ it. Close it, or show smaller pictures: `propose: {image_side: 448}` at eye leve
 `crop_side`.
 
 The view decides the detection mode: full frame at eye level, tiles for high-angle and top-down
-clips, where objects are small. To use a different model, write a class with the small interface
+clips, where objects are small. In top-down clips a detector that you have trained on drone photos takes
+over cars, trucks, buses and motorcycles ([docs/detectors.md](detectors.md#in-the-normal-pipeline));
+`detect: {specialist: {views: []}}` switches that off. To use a different model, write a class with the small interface
 in `src/perceptra/models/__init__.py`, register it there and name it in the settings.
 
 ## Measuring quality
