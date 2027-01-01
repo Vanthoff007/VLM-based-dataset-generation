@@ -91,18 +91,44 @@ def _follow(average, model, share):
             a.copy_(b)
 
 
+def _loss(model, pixels, targets, settings, device):
+    targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
+    with torch.autocast(device, dtype=torch.bfloat16, enabled=settings["half_precision"]):
+        return model(pixel_values=pixels.to(device), labels=targets).loss
+
+
+def _learn(loss, share):
+    """Add one share of the gradients. Returns that share of the loss."""
+    if not torch.isfinite(loss):
+        raise ValueError("the loss is no longer a number; lower the learning rate")
+    (loss * share).backward()
+    return loss.item() * share
+
+
+def _batch(model, pixels, targets, settings, device):
+    """Learn from one batch; picture by picture if it has too many objects for the memory."""
+    try:
+        loss = _loss(model, pixels, targets, settings, device)
+    except torch.cuda.OutOfMemoryError:
+        loss = None
+    if loss is not None:
+        return _learn(loss, 1 / settings["accumulate"])
+    if len(targets) == 1:
+        raise RuntimeError("one picture alone needs too much GPU memory; lower train.side")
+    log.info("train: a batch with %d objects did not fit, so its pictures go one by one",
+             sum(len(t.get("class_labels", ())) for t in targets))
+    torch.cuda.empty_cache()
+    share = 1 / settings["accumulate"] / len(targets)
+    return sum(_learn(_loss(model, pixels[i:i + 1], targets[i:i + 1], settings, device), share)
+               for i in range(len(targets)))
+
+
 def _step(model, optimiser, batches, settings, device):
     """One update from `accumulate` batches. Returns the mean loss."""
     total = 0.0
     for _ in range(settings["accumulate"]):
         pixels, targets = next(batches)
-        targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
-        with torch.autocast(device, dtype=torch.bfloat16, enabled=settings["half_precision"]):
-            loss = model(pixel_values=pixels.to(device), labels=targets).loss
-        if not torch.isfinite(loss):
-            raise ValueError("the loss is no longer a number; lower the learning rate")
-        (loss / settings["accumulate"]).backward()
-        total += loss.item() / settings["accumulate"]
+        total += _batch(model, pixels, targets, settings, device)
     torch.nn.utils.clip_grad_norm_(model.parameters(), settings["clip"])
     optimiser.step()
     optimiser.zero_grad(set_to_none=True)

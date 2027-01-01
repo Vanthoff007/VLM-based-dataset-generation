@@ -32,7 +32,7 @@ def _labels(pipe, recording_id, source, mapping_path, names):
     labels, _ = current_labels(pipe.store, track_run_id)
     if source == "passed":
         checks = pipe.store.checks(pipe.check(recording_id, track_run_id)["run_id"])
-        passed = {c["annotation_id"] for c in checks if c["status"] == "passed"}
+        passed = {i for i, c in checks.items() if c["status"] == "passed"}
         labels = [a for a in labels if a["annotation_id"] in passed]
     return labels, load_mapping(mapping_path, sorted({a["class_name"] for a in labels}), names)[0]
 

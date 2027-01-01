@@ -11,7 +11,7 @@ from test_train import SETTINGS, tiny  # noqa: F401
 
 from perceptra.cli import build_parser
 from perceptra.tiling import Box
-from perceptra.trial import score_held_out, training_samples
+from perceptra.trial import _labels, score_held_out, training_samples
 
 
 @pytest.fixture
@@ -64,3 +64,13 @@ def test_the_command_trains_scores_and_writes_a_report(pipeline, clip, tiny, tmp
     assert "SIMULATED" in capsys.readouterr().out
     report = json.loads((pipeline.outputs / "models" / "trial" / "scores.json").read_text())
     assert report["labels"] == "exact" and report["scores"][0]["frames"] == 1
+
+
+def test_only_labels_that_pass_the_checks_can_be_used(pipeline, clip, tmp_path):  # noqa: F811
+    recording_id, mapping = clip, tmp_path / "mapping.yaml"
+    checks = pipeline.store.checks(pipeline.check(recording_id)["run_id"])
+    names = ["car"]
+    every, _ = _labels(pipeline, recording_id, "ours", mapping, names)
+    passed, _ = _labels(pipeline, recording_id, "passed", mapping, names)
+    assert [a["annotation_id"] for a in passed] == [
+        a["annotation_id"] for a in every if checks[a["annotation_id"]]["status"] == "passed"]

@@ -1,13 +1,15 @@
 """Training a small detector: samples, crops, blocks of time, and picking up after a stop."""
 
 import json
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
 import pytest
+import torch
 
 from perceptra.samples import coco_samples, crop_sample, square, time_blocks
-from perceptra.train import learning_rate, train_detector
+from perceptra.train import _step, learning_rate, train_detector
 
 
 def thing(x1, y1, x2, y2, name="car"):
@@ -170,3 +172,25 @@ def test_a_class_that_is_not_in_the_file_is_refused(tmp_path):
                                       "--classes", "Car=car"])
     with pytest.raises(ValueError, match="Car"):
         args.function(None, args)
+
+
+def test_pictures_go_one_by_one_when_a_batch_needs_too_much_memory():
+    sizes = []
+
+    class Hungry(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(1))
+
+        def forward(self, pixel_values, labels):
+            sizes.append(len(pixel_values))
+            if len(pixel_values) > 1:
+                raise torch.cuda.OutOfMemoryError("too much")
+            return SimpleNamespace(loss=self.weight.sum() * pixel_values.mean())
+
+    model = Hungry()
+    batch = torch.stack([torch.full((3, 2, 2), 1.0), torch.full((3, 2, 2), 3.0)]), [{}, {}]
+    settings = {"accumulate": 1, "half_precision": False, "clip": 100.0}
+    optimiser = torch.optim.SGD(model.parameters(), lr=0.5)
+    assert _step(model, optimiser, iter([batch]), settings, "cpu") == pytest.approx(2.0)
+    assert sizes == [2, 1, 1] and model.weight.item() == pytest.approx(0.0)
