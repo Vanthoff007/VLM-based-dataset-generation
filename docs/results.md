@@ -1,7 +1,8 @@
 # Results so far
 
-Measured on 2026-12-26 with the default models on a laptop GPU with 4 GB of memory. **All
-numbers on this page are for simulated video.** Scores on real footage that other people labelled are in
+Measured on 2026-12-26 with the default models on a laptop GPU with 4 GB of memory. **The numbers
+on this page are for simulated video unless a table says otherwise.** Scores on real footage that other people
+labelled are in
 [benchmark.md](benchmark.md).
 
 ## Simulated video (AirSim)
@@ -111,6 +112,36 @@ No starter list is used by default, because the right one depends on the footage
 It is off by default. All numbers, and what got worse, are in
 [quality.md](quality.md#asking-a-model-what-each-object-is).
 
+## What the tracker leaves out
+
+Only tracked boxes become labels. A box is left out if it joins no track, or if its track has fewer than 3
+boxes (`track.min_length`). Nothing is lost for good: every box the detector stored stays in the record store.
+Counted on 2 January 2027 from stored runs with the default settings:
+
+| Clips | Score needed to start a track | Boxes stored | Kept as labels | In no track | In a track under 3 boxes |
+|---|---|---|---|---|---|
+| AirSim, eye level | 0.35 | 3,741 | 2,476 | 1,206 | 59 |
+| AirSim, high angle | 0.5 | 18,169 | 2,944 | 15,211 | 14 |
+| AirSim, top-down | 0.35 | 4,651 | 2,150 | 2,482 | 19 |
+| KITTI, eye level, 4 clips | 0.35 | 24,364 | 15,326 | 8,916 | 122 |
+| VisDrone, from above, 7 clips | 0.5, and 0.35 in the top-down clip | 344,199 | 43,983 | 299,580 | 636 |
+
+Most of them have a low score: detectors store boxes from 0.05 or 0.2 up, so that the tracker can use weak ones
+to continue a track. The ones that matter are those with a score high enough to start a track:
+
+| Clips | Such boxes | Left out | Of these, on a labelled object that has no other label |
+|---|---|---|---|
+| AirSim, eye level | 2,566 | 267 (10%) | 196 |
+| AirSim, high angle | 2,455 | 77 (3%) | 44 |
+| AirSim, top-down | 1,981 | 80 (4%) | 51 |
+| KITTI | 13,836 | 661 (5%) | 57 |
+| VisDrone | 37,103 | 3,191 (9%) | 722 |
+
+- "On a labelled object" means an overlap of at least half (IoU 0.5), whatever the class. KITTI and VisDrone do
+  not label every object, so their last column may be too low.
+- At eye level in AirSim, most of these boxes were on real objects. Only 59 boxes there were in short tracks, so
+  the length limit is not the main cause. Why the others joined no track has not been looked into.
+
 ## Fewer near-identical frames
 
 `export.thin` leaves out frames that hardly differ from the last exported one, by the change in the
@@ -143,6 +174,15 @@ Only 54% of its truck labels are right. All numbers are in [detectors.md](detect
 A detector trained on our labels reaches a mean AP50 of 0.31 at eye level, 0.78 at the high angle and
 0.40 top-down. With exact labels it is 0.44, 0.90 and 0.65. Training and test frames show the same
 street, so this says nothing about new places. Details are in [training.md](training.md).
+
+Two short trials on real photos did not meet the conditions set for them beforehand, so neither changed the
+pipeline: [people from above](training.md#result-not-passed-so-the-detector-in-use-stays) and
+[street pictures for eye level](training.md#result-four-of-five-conditions-met-so-llmdet-stays).
+
+## Better names for vehicles
+
+Measured as a ceiling, without a naming model: at eye level vehicles are mostly missed and not misnamed. From
+straight above, better names for vans and buses could help. All numbers are in [naming.md](naming.md).
 
 ## Two real clips, judged by eye
 
@@ -178,4 +218,5 @@ See [quality.md](quality.md).
   command that uses it has not.
 - The review files were exported from a real clip, changed by a script and read back. They have
   not been opened in CVAT itself.
-- No trained model has been tried on a place it has never seen, apart from the simulated street.
+- No model trained on Perceptra's own labels has been tried on a place it has never seen. Those trained on real
+  photos have ([benchmark.md](benchmark.md), [training.md](training.md)).

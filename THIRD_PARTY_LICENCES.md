@@ -10,8 +10,10 @@ engineer's list, not legal advice.
 | Model | Used for | Licence | Pinned revision |
 |---|---|---|---|
 | [iSEE-Laboratory/llmdet_base](https://huggingface.co/iSEE-Laboratory/llmdet_base) (also `_tiny`, `_large`) | Detection | Apache-2.0 | in `src/perceptra/default.yaml` |
-| [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) (also `-2B`) | Class proposals | Apache-2.0 | in `src/perceptra/default.yaml` |
-| [google/owlv2-base-patch16-ensemble](https://huggingface.co/google/owlv2-base-patch16-ensemble) | Second detector, only with `cross-check` | Apache-2.0 | in `src/perceptra/default.yaml` |
+| [Roboflow/rf-detr-large](https://huggingface.co/Roboflow/rf-detr-large) | Detection in angled clips | Apache-2.0 | in `src/perceptra/default.yaml` |
+| [Roboflow/rf-detr-small](https://huggingface.co/Roboflow/rf-detr-small) | Starting point for `train` and `train-files` | Apache-2.0 | in `src/perceptra/default.yaml` |
+| [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) (also `-2B`) | Class proposals and the class check | Apache-2.0 | in `src/perceptra/default.yaml` |
+| [google/owlv2-base-patch16-ensemble](https://huggingface.co/google/owlv2-base-patch16-ensemble) | Second detector with `cross-check`, or main detector if chosen | Apache-2.0 | in `src/perceptra/default.yaml` |
 | [openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det](https://huggingface.co/openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det) | Second detector, if chosen | Apache-2.0 | in `src/perceptra/default.yaml` |
 | [facebook/sam2.1-hiera-small](https://huggingface.co/facebook/sam2.1-hiera-small) | Masks, only with `mask` | Apache-2.0 | in `src/perceptra/default.yaml` |
 

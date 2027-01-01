@@ -148,7 +148,7 @@ The last detector was added later, and its size and score limit were chosen part
 rows are not a test on unseen footage. Its scores for each half are in
 [detectors.md](detectors.md#rf-detr-large-with-public-weights-for-angled-clips).
 
-LLMDet took 7.0 s per frame, OWLv2 2.3 s the drone-photo detector 0.3 s and RF-DETR Large 0.5 s.
+LLMDet took 7.0 s per frame, OWLv2 2.3 s, the drone-photo detector 0.3 s and RF-DETR Large 0.5 s.
 
 **Read the precision here with care.** After the first scores I drew labels and truth over some frames. Many
 "wrong" cars are real cars: the set leaves out most parked ones. Its boxes are also loose, so some right

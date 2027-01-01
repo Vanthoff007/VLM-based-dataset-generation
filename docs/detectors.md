@@ -6,7 +6,16 @@ indication. Scores on real footage are in [benchmark.md](benchmark.md).
 
 ## OWLv2 against LLMDet
 
-LLMDet is the main detector. OWLv2 got the same clips, the same class lists and the same tiles.
+The detectors in use by default, for each view:
+
+| View | Common road classes | Every other class on the list | Score needed to start a track |
+|---|---|---|---|
+| Eye level | LLMDet, full frame | LLMDet | 0.35 |
+| High angle | RF-DETR Large, tiles and full frame | LLMDet, full frame only; not started for vans alone | 0.5 for RF-DETR, 0.35 for LLMDet |
+| Top-down, with your own trained weights | the drone-photo detector: car, truck, bus, motorcycle | LLMDet, tiles and full frame | 0.35 |
+| Top-down without them, and unknown view | LLMDet, tiles and full frame | LLMDet | 0.35 |
+
+LLMDet is the general detector. OWLv2 got the same clips, the same class lists and the same tiles.
 
 A detector's scores mean different things for each model, so the score at which the tracker accepts a
 box was chosen for each detector and clip on the first 60% of the clip, by the mean F1 over the classes.

@@ -67,8 +67,9 @@ that only its owner can open:
 The paths there are the same as in this folder. `manifest.json` lists the SHA-256 of all 7,767 files.
 Keep the dataset private: the phone clip shows people's faces.
 
-Still on the laptop: `classes/`, `class_mapping.yaml`, and the lists in `data/raw` (`clips.yaml`,
-`clips.local.yaml`, `SOURCES.md`), but not the videos.
+On the laptop: `classes/`, `class_mapping.yaml` and the lists in `data/raw` (`clips.yaml`,
+`clips.local.yaml`, `SOURCES.md`), but not the videos. The record store and the frames of the three AirSim
+clips have since been downloaded again.
 
 | To do this | Download | Size |
 |---|---|---|

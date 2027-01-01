@@ -4,7 +4,8 @@ What exists in Perceptra, and how each part was checked. Accuracy numbers are in
 [docs/results.md](docs/results.md), open problems in [ISSUES.md](ISSUES.md) and unfinished work in
 [WIP.md](WIP.md).
 
-"Real run" means it ran with the real models on five clips: three simulated (AirSim) and two real.
+"Real run" means it ran with the real models on five clips: three simulated (AirSim) and two real. Scores on
+real footage come from public sets ([docs/benchmark.md](docs/benchmark.md)).
 A real run shows that a feature works, not that its labels are right.
 
 ## Works today
@@ -14,7 +15,7 @@ A real run shows that a feature works, not that its labels are right.
 | Read video with its real timestamps, rotation and a file hash | `run` | `ingest.py` | Unit tests, real run |
 | Read AirSim recordings with exact boxes, in two folder layouts | `run` | `airsim.py` | Unit tests; real run with one layout |
 | Find objects of the listed classes, with overlapping tiles for views from above | `run` | `detect.py`, `tiling.py`, `models/llmdet.py` | Unit tests, AirSim scores, samples by eye |
-| Follow objects and correct for camera motion | `run` | `track.py` | Unit tests, identity switches counted on AirSim |
+| Follow objects and correct for camera motion. Boxes that join no track and tracks under 3 boxes are left out of the labels, but stay in the store | `run` | `track.py` | Unit tests; identity switches counted on AirSim, left-out boxes on AirSim and real clips ([docs/results.md](docs/results.md#what-the-tracker-leaves-out)) |
 | Mark labels as passed or doubtful by fixed rules | `run`, `check` | `quality.py` | Unit tests, AirSim scores, samples by eye |
 | Write COCO, YOLO, provenance and a preview video, then validate | `run`, `export`, `validate` | `export.py`, `preview.py` | Unit tests, real run |
 | Trace a label to its frame, time and model runs | `trace` | `export.py` | Unit tests |
@@ -46,9 +47,11 @@ the feature works.
 | Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off. The suggestions were scored: they help from straight above, not in the other views |
 | Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | Unit tests; run on the AirSim clips, one street only ([docs/training.md](docs/training.md)) |
 | Training a small detector on pictures with a COCO file, to use in the pipeline | `train-files` | `train.py`, `samples.py`, `models/rfdetr.py` | Unit tests; trained on real drone photos. Better than LLMDet top-down, worse in the other views ([docs/detectors.md](docs/detectors.md)) |
+| Training on several sets that label different classes: a class nobody labelled in a picture is left out of the loss there | `tools/people_trial.py` | `mixed.py` | Unit tests; used for two trials, neither good enough to use ([docs/training.md](docs/training.md#people-from-above-a-trial-on-two-sets)) |
+| Choosing and fetching street pictures from Open Images, with the source and licence of each | `tools/open_images.py`, `tools/eye_level_trial.py` | `openimages.py` | Unit tests; 8,000 pictures fetched for the eye-level trial ([docs/training.md](docs/training.md#eye-level-a-trial-on-street-pictures)) |
 | Open an exported dataset in FiftyOne, as an optional extra | `fiftyone` | `fiftyone_export.py` | Unit tests; tried with the real FiftyOne 1.22 on one dataset of 250 pictures, but not looked at in its app ([docs/usage.md](docs/usage.md#looking-through-a-dataset-in-fiftyone)) |
 | Counting wrong names and missed objects in stored runs | `tools/naming.py` | `naming.py` | Unit tests; run on nine sets ([docs/naming.md](docs/naming.md)) |
-| Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
+| Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector, and on real footage: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
 On 2 January 2027 all 433 tests passed, without a GPU.

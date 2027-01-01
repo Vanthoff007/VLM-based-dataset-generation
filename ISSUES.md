@@ -1,7 +1,7 @@
 # Issues
 
-Open problems, most important first. The numbers come from [docs/results.md](docs/results.md) and
-the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated video only.
+Open problems, most important first. The numbers come from the
+[documents](README.md#documentation) and the stored results. AirSim numbers are for simulated video only.
 
 ## 1. Classes are missing from the proposed list
 
@@ -18,7 +18,11 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Adding "person" by hand is not enough from above:** in a real straight-down clip LLMDet found 45 of 151
   people, with 448 wrong labels. OWLv2 helped in the simulated clip but not in the real one
   ([docs/detectors.md](docs/detectors.md#people-from-above-owlv2-for-the-other-classes-not-used)).
-- **Next step:** training photos from above that also show people and bicycles. Until then, edit the list by hand and keep it short.
+- **Training for it, tried once:** a short trial on real photos found 93 of 151 people in that clip, but with 1,483
+  wrong labels, and it lost trucks and motorcycles elsewhere, so it is not used
+  ([docs/training.md](docs/training.md#result-not-passed-so-the-detector-in-use-stays)).
+- **Next step:** a real straight-down clip in which every person is labelled, and training with more weight on
+  motorcycles and trucks. Until then, edit the list by hand and keep it short.
 
 ## 2. Wrong bus and truck labels from above
 
@@ -37,16 +41,21 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **At an angle:** the public RF-DETR Large, now the default there, is ten times faster than LLMDet but worse
   for trucks (AP50 0.49 against 0.68) and buses (0.37 against 0.55). It does not know vans, and found
   none of the 37 people in the real set AU-AIR.
-- **Next step:** training photos from a high angle that also show people and vans.
+- **How much names matter:** straight down, 8% to 14% of the vehicles have the wrong name, and at an angle 2% to
+  13%, mostly vans ([docs/naming.md](docs/naming.md)).
+- **Next step:** training photos from a high angle that also show people and vans, or a naming step for views
+  from above.
 
 ## 3. No frames of our own clips are labelled by hand
 
 - **Evidence:** the phone clip and the drone clip were only judged by eye, by an AI assistant, on samples.
 - **Partly solved:** three public sets that other people labelled were scored
   ([docs/benchmark.md](docs/benchmark.md)). Two of them leave many objects unlabelled, so their precision
-  reads too low, and none was filmed with a walking phone.
+  reads too low, and none was filmed with a walking phone. A fourth clip, from VisDrone, was used for
+  people from straight above; it also leaves out many of them.
 - **On those sets:** people and vans are found badly in every view, and LLMDet finds only 15% of the
   motorcycles from straight above.
+- **Trials on real photos** are judged on these same sets, and by now several choices have been made on them.
 - **Next step:** label about 20 frames per real clip with `pick-frames`, without looking at the
   model's labels first, and run `eval`.
 
@@ -59,14 +68,21 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   found almost none of them (recall 0.02 at best).
 - **Next step:** decide whether the 32-pixel limit is right.
 
-## 5. The class list is not held for approval
+## 5. The tracker leaves out some right boxes
+
+- **Evidence:** of the boxes that score high enough to start a track, 3% to 10% become no label. At eye level in
+  AirSim, 196 of 267 were on a real object without another label. In the real VisDrone clips it was at least 722
+  of 3,191 ([docs/results.md](docs/results.md#what-the-tracker-leaves-out)).
+- **Next step:** find out why boxes with a good score join no track. The length limit explains only a few.
+
+## 6. The class list is not held for approval
 
 - **Evidence:** `run` shows a warning and goes straight on to detection. A bad list costs a full
   detection run: 18 to 23 minutes for each AirSim drone clip.
 - **Next step:** decide whether `run` should stop until the list is approved. Until then, use
   `propose` first and edit the file.
 
-## 6. Most wrong labels pass the quality checks
+## 7. Most wrong labels pass the quality checks
 
 - **Evidence:** on the AirSim test half, the rules doubted 331 of 1,371 wrong labels. At eye level no
   rule applies, so every label passes unexamined.
@@ -74,25 +90,25 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   250 tracks, which are too small or cut off.
 - **Next step:** decide whether `run` should include it, at 2 to 3 minutes for each clip.
 
-## 7. One fixed class list gave a mixed result
+## 8. One fixed class list gave a mixed result
 
 - **Evidence:** only the eye-level clip is done. The share of right labels rose from 75% to 80%, and
   truck and bicycle were found. AP50 fell for bus (0.54 to 0.41) and car (0.70 to 0.67).
 - **Next step:** finish the two drone clips as the "add all classes" comparison.
 
-## 8. Identity switches
+## 9. Identity switches
 
 - **Evidence:** one object changed its track number 45 times at eye level, 10 times at high angle and
   7 times top-down. A track is not joined again after more than a second out of sight.
 - **Next step:** none planned yet. Joining tracks by appearance is one option.
 
-## 9. Correction files were never opened in CVAT
+## 10. Correction files were never opened in CVAT
 
 - **Evidence:** export and import were tested only with a file changed by a script.
 - **Next step:** load one exported review folder in CVAT, correct a few labels and import the result.
   The folder is in the private data backup ([WIP.md](WIP.md#data-to-download-first)).
 
-## 10. The GPU has only 4 GB
+## 11. The GPU has only 4 GB
 
 - **Evidence:** the old proposer needed 3.4 to 3.5 GB, so nothing else can use the GPU at that time.
   It is still used for views from above.

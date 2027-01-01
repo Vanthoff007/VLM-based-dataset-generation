@@ -88,6 +88,12 @@ uv run perceptra export <recording id> --run <track run id>
 `upload` and `validate` work on the dataset you name. `fiftyone` and `trace` show the check that the dataset
 was made with, or if it holds all labels, a check of its tracks with the settings in force now.
 
+## Boxes that do not become labels
+
+The tracker leaves out boxes that join no track and tracks with fewer than 3 boxes. To keep short tracks too,
+put `track: {min_length: 1}` in your own settings file; expect more wrong labels. How many boxes this concerns is
+in [docs/results.md](results.md#what-the-tracker-leaves-out).
+
 ## Checking and correcting labels
 
 `run` marks every label as passed or doubtful. To see the counts again:

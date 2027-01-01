@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1104 470" role="img" aria-labelledby="t d">
 <title id="t">Perceptra architecture: from one video to one dataset</title>
-<desc id="d">A vision-language model proposes classes from the video. A detector finds them in the frames, a tracker gives each object one ID, and checks mark labels as passed or doubtful. A person corrects doubtful labels in CVAT. The result is a COCO and YOLO dataset.</desc>
+<desc id="d">A vision-language model proposes classes from the video. Object detectors, chosen by camera view, find them in the frames: LLMDet at eye level, RF-DETR Large from a high angle, and our own RF-DETR Small plus LLMDet from straight above. Then a tracker gives each object one ID, and checks mark labels as passed or doubtful. A person corrects doubtful labels in CVAT. The result is a COCO and YOLO dataset.</desc>
 <defs><marker id="m" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#666"/></marker></defs>
 <style>
 text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
@@ -24,10 +24,11 @@ text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 <text class="n" x="526" y="114">Class list</text>
 <text class="d" x="526" y="138">a file you can</text>
 <text class="d" x="526" y="159">edit and approve</text>
-<rect x="436" y="245" width="180" height="110" rx="8" fill="#fdeee6" stroke="#f07030" stroke-width="1.5"/>
-<text class="n" x="526" y="284">Object detector</text>
-<text class="d" x="526" y="308">LLMDet draws boxes</text>
-<text class="d" x="526" y="329">around each class</text>
+<rect x="200" y="235" width="416" height="130" rx="8" fill="#fdeee6" stroke="#f07030" stroke-width="1.5"/>
+<text class="n" x="408" y="266">Object detectors, chosen by camera view</text>
+<text class="d" x="408" y="294">Eye level: LLMDet</text>
+<text class="d" x="408" y="318">High angle: RF-DETR Large</text>
+<text class="d" x="408" y="342">Top-down: our RF-DETR Small, plus LLMDet</text>
 <rect x="664" y="245" width="172" height="110" rx="8" fill="#f6f6f6" stroke="#c4c4c4" stroke-width="1.5"/>
 <text class="n" x="750" y="284">Tracker</text>
 <text class="d" x="750" y="308">BoT-SORT gives an</text>
@@ -41,15 +42,14 @@ text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}
 <text class="d" x="960" y="138">a person corrects</text>
 <text class="d" x="960" y="159">the labels</text>
 <path class="a" d="M144 200H172V130H199"/>
-<path class="a" d="M144 230H172V300H435"/>
+<path class="a" d="M144 230H172V300H199"/>
 <path class="a" d="M380 130H435"/>
-<path class="a" d="M526 185V244"/>
+<path class="a" d="M526 185V234"/>
 <path class="a" d="M616 300H663"/>
 <path class="a" d="M836 300H879"/>
 <path class="a" d="M960 245V186"/>
 <path class="a" d="M960 355V407"/>
 <path class="a" d="M1040 130H1078V427H1059"/>
-<text class="d" x="304" y="290">frames</text>
 <text class="d" x="894" y="220">doubtful labels</text>
 <text class="n" x="960" y="433">COCO + YOLO dataset</text>
 <text class="f" x="24" y="433">Every stage saves its results in one record store. Nothing is overwritten.</text>

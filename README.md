@@ -131,7 +131,7 @@ The versions are those in [uv.lock](uv.lock). The exact model revisions are in
 | Class proposals | [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) in 4-bit | pinned revision | Apache-2.0 |
 | Detection | [LLMDet base](https://huggingface.co/iSEE-Laboratory/llmdet_base) | pinned revision | Apache-2.0 |
 | Detection in angled clips | [RF-DETR Large](https://huggingface.co/Roboflow/rf-detr-large), 136 MB | pinned revision | Apache-2.0 |
-| Second detector (OWLv2 scored on simulated video, the other never run) | [OWLv2 base](https://huggingface.co/google/owlv2-base-patch16-ensemble), or [MM Grounding DINO tiny](https://huggingface.co/openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det) | pinned revision | Apache-2.0 |
+| Second detector (OWLv2 scored on simulated and real video, the other never run) | [OWLv2 base](https://huggingface.co/google/owlv2-base-patch16-ensemble), or [MM Grounding DINO tiny](https://huggingface.co/openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det) | pinned revision | Apache-2.0 |
 | Masks (never run) | [SAM 2.1 small](https://huggingface.co/facebook/sam2.1-hiera-small) | pinned revision | Apache-2.0 |
 | Running the models | PyTorch, torchvision | 2.16.0, 0.29.2 | BSD-3-Clause and other permissive licences |
 | | Transformers, Accelerate | 5.27.1, 1.16.0 | Apache-2.0 |
@@ -164,7 +164,8 @@ PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, u
    the full frame for views from above, where objects are small. In angled clips, the small RF-DETR Large
    finds the common road classes. In top-down clips, a detector trained on real drone photos finds the cars,
    trucks, buses and motorcycles, if you have trained it.
-3. **Track.** BoT-SORT gives each object one identity and corrects for camera motion.
+3. **Track.** BoT-SORT gives each object one identity and corrects for camera motion. Boxes that join no
+   track, and tracks with fewer than 3 boxes, are left out.
 4. **Check.** Fixed rules mark each label as passed or doubtful, without changing it.
 5. **Review.** A person can correct the doubtful labels in CVAT. This was tested with files only, not
    yet in CVAT itself.
@@ -183,14 +184,15 @@ commands, which have only been tested with made-up models.
 | Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
 | Propose | A vision-language model suggests classes and writes them to a YAML file. At eye level it looks at full frames and zoomed-in tiles; in the other views it looks at four full frames, because longer lists did not help there. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
 | Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above. In angled clips [RF-DETR Large](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips) and in top-down clips [your own trained detector](docs/detectors.md#in-the-normal-pipeline) take over the classes they know. | `detect.py`, `tiling.py`, `specialist.py`, `models/llmdet.py`, `models/rfdetr.py` |
-| Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
+| Track | Gives each object one identity within its class and corrects for camera motion. [Leaves out](docs/results.md#what-the-tracker-leaves-out) boxes without a track and tracks under 3 boxes | `track.py` |
 | Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
 | Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
 | Review | Writes labels for CVAT and reads the corrections back. Tested with files only, not yet in CVAT itself. | `review.py`, `labels.py` |
 | Score | Compares labels with ground truth from AirSim or drawn by hand | `evaluate.py` |
 | Upload | Sends a dataset to a private Hugging Face repository, only when you ask for it | `hub.py` |
 | Class check | Asks the vision-language model what each tracked object is and marks disagreements as doubtful. Runs only with `check-classes`. On simulated clips it doubted 43 of 56 wrong tracks and 3 of 72 right ones. | `classcheck.py`, `duplicates.py`, `scorecheck.py` |
-| Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. OWLv2 was [compared with the main detector](docs/detectors.md) on simulated video; the masks were tested only with made-up models. | `second.py`, `models/owlv2.py`, `models/sam2.py` |
+| Training | Trains a small detector on the labels, on exact ones or on pictures with a COCO file. Several sets that label different classes can be mixed. Runs only with `train`, `train-files` and the trial tools. | `train.py`, `trial.py`, `samples.py`, `mixed.py`, `openimages.py`, `models/rfdetr.py` |
+| Second detector and masks | Compares the labels with a second detector and stores outlines. Not used by exports. OWLv2 was [compared with the main detector](docs/detectors.md) on simulated and real video; the masks were tested only with made-up models. | `second.py`, `models/owlv2.py`, `models/sam2.py` |
 
 `pipeline.py` runs the stages in order and `cli.py` holds the commands. Stages exchange data only
 through the store (`store.py`). A stage that has already run with the same input, model and settings is
@@ -240,9 +242,9 @@ measuring quality.
 
 ## Experiments
 
-All of these use **three simulated AirSim clips of one street**, 250 frames each, where the simulator
+Unless a row says otherwise, these use **three simulated AirSim clips of one street**, 250 frames each, where the simulator
 gives the exact box of every object. The models never see those boxes. Each training ran once, so small
-differences may be chance. Nothing here says how well Perceptra does on real video.
+differences may be chance. Most of this says little about real video, which has [its own scores](#real-video).
 
 A label is right if its class matches and it overlaps the true box by at least half. Precision is the
 share of labels that are right, recall the share of objects that are found, and AP50 combines both.
@@ -331,6 +333,25 @@ Much of the gap comes from classes that were missing from the class list. Where 
 the result is often close. Training and test frames show the same street. Details:
 [docs/training.md](docs/training.md).
 
+### 5. Does training on more real photos fix the weak spots?
+
+Not yet. Two trials of about 30 minutes each were judged by conditions written down beforehand. **Neither met
+all of them, so the detectors in use did not change.**
+
+| Trial, scored on real video | What got better | Why it was not used |
+|---|---|---|
+| RF-DETR Small for people from above | Finds 93 of 151 people instead of 45 | 1,483 wrong person boxes instead of 448, and it finds fewer trucks and motorcycles on another real set |
+| RF-DETR Large on street pictures, for eye level | AP50 for cars 0.65 instead of 0.52, and faster | Just misses the condition for people (AP50 0.3507, needed 0.3511), and finds fewer of them in the simulated clip |
+
+The clip for the first trial lacks labels for many people, so its wrong boxes are counted too high. Details:
+[docs/training.md](docs/training.md#people-from-above-a-trial-on-two-sets).
+
+### 6. Would a second model that names vehicles help?
+
+Not at eye level. There, 23% to 50% of the vehicles are missed and only 1% to 5% have the wrong name. From straight
+above, 8% to 14% have the wrong name, mostly vans and buses, so better names could help there. This was worked out
+from stored boxes, and no such model was tried. Details: [docs/naming.md](docs/naming.md).
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Results
@@ -384,6 +405,8 @@ All numbers are in [docs/results.md](docs/results.md).
 - Two boxes of different classes that overlap almost completely are reduced to the better one
   before anything is stored, so the checks never see the strongest disagreements.
 - One camera per recording. ROS bags, depth and LiDAR are not supported yet.
+- The tracker also leaves out some right boxes: between 44 and 196 in each simulated
+  clip ([docs/results.md](docs/results.md#what-the-tracker-leaves-out)).
 - Tracks are not joined again after an object has been out of sight for more than a second.
 - Class lists belong to one clip, so datasets from different clips are not merged.
 
@@ -396,6 +419,7 @@ All numbers are in [docs/results.md](docs/results.md).
 - [x] Class check with a vision-language model
 - [x] Comparison of detectors, and training on Perceptra's labels
 - [x] Test on real footage with labels made by people
+- [x] First trials of training on real photos for people from above and for eye level: not good enough yet
 - [ ] A better detector from above that also knows people, bicycles and vans
 - [ ] Corrections tried in CVAT itself
 - [ ] Masks in the exported datasets
