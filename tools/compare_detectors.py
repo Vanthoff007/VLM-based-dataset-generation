@@ -10,6 +10,7 @@ choice never saw, and also for the limit that is in use now.
 
 import argparse
 import json
+import logging
 import multiprocessing
 from collections import defaultdict
 from pathlib import Path
@@ -23,9 +24,9 @@ from perceptra.pipeline import Pipeline
 from perceptra.samples import time_blocks
 from perceptra.track import track_recording
 
-LOWEST = 0.1
+LOWEST = 0.05
 WORKERS = 6
-LIMITS = [round(0.1 + 0.05 * i, 2) for i in range(11)]  # 0.1 to 0.6
+LIMITS = [round(0.05 * i, 2) for i in range(1, 13)]  # 0.05 to 0.6
 
 
 def detections(pipe, recording_id, settings, classes):
@@ -40,18 +41,26 @@ def detections(pipe, recording_id, settings, classes):
                        prompts=[c.get("prompt", c["name"]) for c in classes])
 
 
+def _start_worker(frames, folder, found, tracker):
+    cv2.setNumThreads(1)
+    _track.shared = {f["frame_id"]: cv2.imread(str(folder / f["image_path"])) for f in frames}, \
+        frames, found, tracker
+
+
 def _track(limit):
     images, frames, found, tracker = _track.shared
-    cv2.setNumThreads(1)
     rows, _ = track_recording(frames, found, lambda f: images[f["frame_id"]],
                               {**tracker, "high": limit, "new_track": limit}, "trial")
     return limit, rows
 
 
-def tracked(images, frames, found, tracker, limits):
-    """The labels at each limit. Tracking runs on the processor only, so several run at once."""
-    _track.shared = images, frames, found, tracker
-    with multiprocessing.get_context("fork").Pool(WORKERS) as pool:
+def tracked(folder, frames, found, tracker, limits):
+    """The labels at each limit. Tracking runs on the processor only, so several run at once.
+
+    The workers are new processes: copies of one that has used the GPU can hang.
+    """
+    with multiprocessing.get_context("spawn").Pool(
+            WORKERS, _start_worker, (frames, folder, found, tracker)) as pool:
         return pool.map(_track, limits, chunksize=1)
 
 
@@ -95,12 +104,11 @@ def compare(pipe, recording_id, other, mapping_path):
     tracker = for_view(pipe.cfg["track"], view)
     result = {"recording_id": recording_id, "view": view, "detectors": {}}
     second = detections(pipe, recording_id, {**used["settings"], **other, "score": LOWEST}, classes)
-    images = {f["frame_id"]: pipe.read(f) for f in frames}
     for run in (used, second):
         settings = run["settings"]
         limits = [n for n in LIMITS if n >= settings["score"]]
         reports = {}
-        for limit, rows in tracked(images, frames, store.annotations(run["run_id"]), tracker, limits):
+        for limit, rows in tracked(pipe.work, frames, store.annotations(run["run_id"]), tracker, limits):
             reports[limit] = [judge(truth, rows, mapping, [f["frame_id"] for f in part], iou)
                               for part in (first, last)]
         best = max(limits, key=lambda limit: mean_f1(reports[limit][0]))
@@ -130,9 +138,11 @@ def main():
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--weights", type=Path, help="folder of a trained rfdetr model")
     parser.add_argument("--mapping", default="class_mapping.yaml")
+    parser.add_argument("--config", type=Path, help="own settings, as for perceptra --config")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
-    pipe, results = Pipeline(load_config(None)), []
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    pipe, results = Pipeline(load_config(args.config)), []
     for recording_id in args.recordings:
         results.append(compare(pipe, recording_id, other_settings(pipe.cfg, args),
                                args.mapping))

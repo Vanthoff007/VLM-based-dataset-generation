@@ -139,3 +139,22 @@ def test_exporting_only_passed_labels(pipeline, tmp_path):
     result = pipeline.finish(first["recording_id"], labels="passed")
     assert result["dataset_version_id"] != first["dataset_version_id"]
     assert result["labels"] == {} and result["problems"] == []
+
+
+def test_views_from_above_show_the_model_several_frames_at_once(pipeline, tmp_path):
+    pictures, sides = [], set()
+    pipeline.cfg["propose"]["together"]["image_side"] = 100
+
+    class Seer(FakeModel):
+        def ask(self, image, prompt):
+            pictures.append(len(image) if isinstance(image, list) else 1)
+            sides.update(max(i.shape[:2]) for i in image if isinstance(image, list))
+            return super().ask(image, prompt)
+
+    pipeline._vlms = {"qwen": Seer}
+    clip = write_video(tmp_path / "a.mp4", [i * 50 for i in range(8)], 128, 96, bright_square)
+    version = pipeline.propose(pipeline.ingest(clip, "top-down"))
+    assert pictures == [4] and sides == {100} and [c["name"] for c in version["classes"]] == ["car"]
+    pipeline.propose(pipeline.ingest(write_video(
+        tmp_path / "b.mp4", [i * 50 for i in range(8)], 128, 96, bright_square), "eye-level"))
+    assert set(pictures[1:]) == {1}

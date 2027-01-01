@@ -15,17 +15,22 @@ propose:
   max_new_tokens: 400
   reply_start: null      # words the reply must start with; null leaves it free
   save_every: 10         # answers are stored in groups of this many; an interruption loses no more
-  # The model sees one picture at a time, which keeps GPU memory low: some full frames, and
-  # overlapping tiles cut from others, so that small objects are not lost.
-  # Scores are in docs/results.md: long class lists give worse labels in views from above.
+  # Two methods, chosen by view:
+  #   tiles     one picture at a time: some full frames, and overlapping tiles cut from others, so
+  #             that small objects are not lost. Finds more classes.
+  #   together  one question about a few full frames. Gives a shorter list.
+  # The choice follows the AirSim scores in docs/results.md, which come from one simulated street:
+  # longer lists helped at eye level and gave worse labels top-down. A scene below needs tiles.
   image_side: 512        # longer side of each picture; larger tiles and frames are shrunk to it
   tile_overlap: 0.2
+  # 448 is the size that was scored. The list is sensitive to it: 512 swapped one class top-down.
+  together: {frames: 4, image_side: 448, max_classes: 12, max_new_tokens: 900}
   by_view:               # frames are spread over the clip; tile_share is the side of a tile as a
                          # share of the frame's longer side: 0.4 gives 6 tiles for a 16:9 frame
-    eye-level: {full_frames: 4, tiled_frames: 4, tile_share: 0.5}
-    high-angle: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
-    top-down: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
-    unknown: {full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+    eye-level: {method: tiles, full_frames: 4, tiled_frames: 4, tile_share: 0.5}
+    high-angle: {method: together, full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+    top-down: {method: together, full_frames: 4, tiled_frames: 8, tile_share: 0.4}
+    unknown: {method: together, full_frames: 4, tiled_frames: 8, tile_share: 0.4}
   min_frames: 2          # a class seen in fewer different frames is left out
   max_classes: 10        # the classes seen in the most frames are kept
   scene: null            # name of a starter list below, such as road; null uses none
@@ -169,8 +174,8 @@ train:                   # a small detector trained on labels, with `train`
   min_visible: 0.4       # a cut object keeps its box if this share of it is in the crop
   flip_vertical: false
   steps: 1500
-  batch: 4
-  accumulate: 2          # batches per update; memory depends on `batch` only
+  batch: 2               # uses 2.6 GB of GPU memory; 4 needs more than a 4 GB card has
+  accumulate: 4          # batches per update; memory depends on `batch` only
   learning_rate: 0.0001
   backbone_rate: 0.00002
   weight_decay: 0.0001

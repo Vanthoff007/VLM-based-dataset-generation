@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 
 from perceptra.airsim import import_airsim, is_airsim_folder
-from perceptra.asking import ask_all
+from perceptra.asking import ask_all, picture
 from perceptra.classcheck import (
     CLASS_CHECK_LOGIC,
     check_classes,
@@ -23,7 +23,13 @@ from perceptra.ingest import check_view, ingest_video
 from perceptra.labels import current_labels
 from perceptra.models import DETECTORS, FAMILY, SEGMENTERS, VLMS
 from perceptra.preview import write_preview
-from perceptra.propose import PROPOSE_LOGIC, propose_classes
+from perceptra.propose import (
+    PROPOSE_LOGIC,
+    TOGETHER,
+    method_for,
+    propose_classes,
+    propose_together,
+)
 from perceptra.quality import CHECK_LOGIC, check_recording
 from perceptra.review import export_review, import_review
 from perceptra.runs import run_stage
@@ -96,6 +102,14 @@ class Pipeline:
         return ask_all(self.store, questions, settings, self.read,
                        lambda: self._model(self._vlms, settings))
 
+    def _ask_together(self, frames, prompt, settings):
+        """The reply to one question about several frames."""
+        limits = settings["together"]
+        settings = {**settings, "max_new_tokens": limits["max_new_tokens"]}
+        with self._model(self._vlms, settings) as model:
+            return model.ask([picture(self.read(f), None, limits["image_side"])
+                              for f in frames], prompt)
+
     def propose(self, recording_id, again=False):
         """Make sure a class file exists, and return its current version.
 
@@ -113,6 +127,10 @@ class Pipeline:
         frames = self.store.frames(recording_id, sampled_only=True)
 
         def work(_):
+            if method_for(view, settings) == TOGETHER:
+                return [], propose_together(
+                    lambda shown, prompt: self._ask_together(shown, prompt, settings), frames,
+                    settings)[1]
             return [], propose_classes(lambda questions: self._ask(questions, settings), frames,
                                        view, settings)[1]
 

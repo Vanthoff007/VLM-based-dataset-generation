@@ -166,7 +166,7 @@ def test_a_stored_check_is_scored_from_the_command_line(pipeline, tmp_path, caps
     assert "SIMULATED" in capsys.readouterr().out and Doubter.calls == asked
     [report] = json.loads(out.read_text())
     assert report["checks"]["tracks"] == len(report["tracks"]) == 1
-    assert report["tracks"][0]["true_class"] == "car" and report["checks"]["wrong_missed"] == 1
+    assert report["tracks"][0]["true_class"] == "car" and report["checks"]["right_doubted"] == 1
 
 
 def test_a_clip_without_ground_truth_is_refused(pipeline, tmp_path):  # noqa: F811

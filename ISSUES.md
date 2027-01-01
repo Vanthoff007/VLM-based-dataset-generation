@@ -8,11 +8,13 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** in the top-down AirSim clip "person" was not proposed. All 1,319 people were missed,
   and 454 labels called a person a motorcycle. Truck and bicycle were missing at eye level, and
   motorcycle, bicycle and van at high angle.
-- **Partly solved:** the present class finder also looks at zoomed-in tiles. Without a starter list it
-  finds 5, 4 and 6 of the 7 classes; with `starter: only` all 7 in every clip.
-- **New problem:** longer lists make the labels from above worse. Top-down mean AP50 falls from 0.22 to
-  0.10, or to 0.14 with `only`
-  ([numbers](docs/results.md#longer-class-lists)). This affects every new top-down clip.
+- **Partly solved:** a class finder that also looks at zoomed-in tiles is used at eye level, where it
+  improved the labels. With `starter: only` it finds all 7 classes in every clip.
+- **Still open from above:** longer lists make the labels worse there. Top-down mean AP50 falls from
+  0.22 to 0.10, or to 0.14 with `only` ([numbers](docs/results.md#longer-class-lists)). So the older
+  finder is used for high-angle and top-down clips, and classes stay missing.
+- **The older finder is unsteady:** showing it pictures of 512 instead of 448 pixels replaced
+  "motorcycle" with "pedestrian" in the top-down list.
 - **Next step:** a detector that copes with more names from above, or one trained on such views. Until
   then, edit the list by hand and keep it short.
 
@@ -23,7 +25,9 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   help. Vans were never labelled correctly in any AirSim clip.
 - **Partly solved:** `check-classes` finds most of them. Without the labels it doubts, top-down
   precision for bus rises from 0.34 to 1.00 and for car from 0.77 to 0.93. It is off by default.
-- **Next step:** compare another detector on the clips from above.
+- **Tried:** OWLv2 instead of LLMDet. From above it finds far more cars, but names trucks wrongly more
+  often ([docs/detectors.md](docs/detectors.md)).
+- **Next step:** a detector trained on real drone photos.
 
 ## 3. No real frames are labelled by hand
 
@@ -40,8 +44,8 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** the old proposer saw four frames shrunk to 512 pixels or less, so small people could
   vanish. The class check cannot help either: of 250 AirSim tracks, 99 are too small for it (under
   32 pixels) and 18 are only seen cut off by the edge.
-- **Partly solved:** with zoomed-in tiles, "person" is now proposed for the top-down clip. The detector
-  still finds almost none of them (recall 0.02 at best).
+- **Tried:** with zoomed-in tiles, "person" was proposed for the top-down clip, but the detector still
+  found almost none of them (recall 0.02 at best).
 - **Next step:** decide whether the 32-pixel limit is right.
 
 ## 5. The class list is not held for approval
@@ -80,7 +84,7 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 ## 10. The GPU has only 4 GB
 
 - **Evidence:** the old proposer needed 3.4 to 3.5 GB, so nothing else can use the GPU at that time.
-  The new one shows one picture at a time to need less, but this has not been measured.
+  It is still used for views from above.
 - **Next step:** none. The class check needs 3.3 GB.
 
 Limits that are known and accepted for now are in the

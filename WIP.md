@@ -1,14 +1,14 @@
 # Work in progress
 
-**Updated on 31 December 2026.** Five improvements are being tested on the three AirSim clips. They all
+**Updated on 1 January 2027.** Five improvements are being tested on the three AirSim clips. They all
 show one street, so results are a first indication.
 
 | | Improvement | State |
 |---|---|---|
 | 1 | Class check on each tracked object | **Done.** Helps, off by default ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
-| 2 | Finding more classes, from zoomed-in tiles | **Done.** Finds more classes, but the labels from above get worse ([docs/results.md](docs/results.md#longer-class-lists)) |
-| 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | Written, not yet compared |
-| 4 | Training a small detector on our labels and on exact ones | Written, not yet run |
+| 2 | Finding more classes, from zoomed-in tiles | **Done.** Helps at eye level and is used there. The older finder is used for views from above, where longer lists made labels worse or did not help ([docs/results.md](docs/results.md#longer-class-lists)) |
+| 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | **OWLv2 done:** no clear win, so LLMDet stays ([docs/detectors.md](docs/detectors.md)). RF-DETR is being trained on real drone photos |
+| 4 | Training a small detector on our labels and on exact ones | Three of four trainings done, being written up |
 | 5 | Leaving out near-identical frames | **Built,** off by default. Its effect on training is part of 4 |
 
 Rules for the comparison: the models never see the ground truth, settings are fixed before scoring,

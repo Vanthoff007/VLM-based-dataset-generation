@@ -1,6 +1,9 @@
-"""Class proposals: a model looks at full frames and at zoomed-in tiles, one picture at a time.
+"""Class proposals, by one of two methods; the settings choose one for each view.
 
-Each class is counted by where it was seen. A list of usual classes for a kind of scene can be
+`tiles`: a model looks at full frames and at zoomed-in tiles, one picture at a time.
+`together`: it sees a few full frames in one question and gives one, usually shorter, list.
+
+With tiles, each class is counted by where it was seen. A list of usual classes for a kind of scene can be
 put to the model as well, to confirm by looking. Its answers are combined by fixed rules here.
 """
 
@@ -14,6 +17,7 @@ from perceptra.tiling import make_tiles
 PROPOSE_LOGIC = 1
 CONFIRM_MODE, ADD_ALL, ONLY = "confirm", "add_all", "only"
 STARTER_MODES = (CONFIRM_MODE, ADD_ALL, ONLY)
+TILES, TOGETHER = "tiles", "together"
 MODEL, STARTER, BOTH = "model", "starter", "both"
 
 OPEN = """This image is {part} a video{view}. List the kinds of physical objects in it that a \
@@ -25,6 +29,19 @@ Rules:
 - Use short, common, singular English names, such as "car" or "traffic light".
 - Do not list parts of an object you already list, and do not list two names for one thing.
 - Give at most {max_classes}. If there is no such object, answer [].
+
+Answer only with a JSON list like this:
+[{{"name": "...", "definition": "one short sentence saying what counts"}}]"""
+
+OPEN_TOGETHER = """These {count} images are frames from one video. List the kinds of physical \
+objects that a robot's object detector should learn from this video.
+
+Rules:
+- Only include objects you can actually see and that can be counted and boxed one by one.
+- Leave out surfaces and regions such as road, sky, grass, wall, building or shadow.
+- Use short, common, singular English names, such as "car" or "traffic light".
+- Do not list parts of an object you already list, and do not list two names for one thing.
+- Start with the most frequent object. Give at most {max_classes}.
 
 Answer only with a JSON list like this:
 [{{"name": "...", "definition": "one short sentence saying what counts"}}]"""
@@ -44,9 +61,34 @@ def _spread(frames, count):
     return [frames[int((k + 0.5) * len(frames) / n)] for k in range(n)]
 
 
+def _of_view(view, settings):
+    return settings["by_view"][view if view in settings["by_view"] else "unknown"]
+
+
+def method_for(view, settings):
+    """How to look for classes in this view. A starter list can only be used with tiles."""
+    method = _of_view(view, settings)["method"]
+    if method not in (TILES, TOGETHER):
+        raise ValueError(f"propose.by_view: method must be {TILES} or {TOGETHER}, not {method!r}")
+    return TILES if settings["scene"] is not None else method
+
+
+def propose_together(ask, frames, settings):
+    """Classes from one question about a few frames. `ask` takes the frames and the prompt."""
+    if not frames:
+        raise ValueError("the recording has no frames to look at")
+    limits = settings["together"]
+    shown = _spread(frames, limits["frames"])
+    prompt = OPEN_TOGETHER.format(count=len(shown), max_classes=limits["max_classes"])
+    reply = ask(shown, prompt)
+    classes = parse_proposal(reply, limits["max_classes"])
+    return classes, {"classes": classes, "reply": reply, "prompt": prompt,
+                     "frames": [f["frame_id"] for f in shown]}
+
+
 def pictures(frames, view, settings):
     """(frame, region) for each picture to show; the region is None for a full frame."""
-    s = settings["by_view"][view if view in settings["by_view"] else "unknown"]
+    s = _of_view(view, settings)
     shown = [(f, None) for f in _spread(frames, s["full_frames"])]
     for f in _spread(frames, s["tiled_frames"]):
         size = round(s["tile_share"] * max(f["width"], f["height"]))

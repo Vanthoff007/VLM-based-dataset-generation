@@ -40,9 +40,9 @@ found. AP50 combines both.
 
 ### Longer class lists
 
-Measured on 31 December 2026. The table above used an older class finder, which looked at a few
-shrunken frames. The present one also looks at zoomed-in tiles, and can use a starter list of seven
-road classes: `confirm` adds the ones the model sees, `add_all` adds all of them, and `only` does the
+Measured on 31 December 2026. The table above used the first class finder, which looks at four
+shrunken frames in one question. A newer one also looks at zoomed-in tiles, and can use a starter list
+of seven road classes: `confirm` adds the ones the model sees, `add_all` adds all of them, and `only` does the
 same as `confirm` but drops every class that is not on the list.
 
 **Classes found.** Out of the seven true classes in each clip:
@@ -85,6 +85,12 @@ same as `confirm` but drops every class that is not on the list.
 - `only` was added after seeing the first results, so it was not chosen blindly. All results come from
   one street.
 
+**What is used now.** Tiles at eye level, where they helped, and the old class finder for high-angle,
+top-down and unknown views, where tiles gave no gain or did harm. This choice rests on **one simulated
+street**, so check the class list of every clip. Run again, the old finder gave the same lists for both
+drone clips. It is sensitive, though: with pictures of 512 instead of 448 pixels, the top-down list had
+"pedestrian" in place of "motorcycle".
+
 No starter list is used by default, because the right one depends on the footage. For road footage, set
 `propose: {scene: road, starter: only}`. For views from above, keep the list as short as possible.
 
@@ -115,6 +121,12 @@ labels and tracks stay in the store.
 
 It is **off by default**: whether a model trains as well on fewer frames has not been measured yet.
 
+## Other detectors
+
+OWLv2 was compared with LLMDet on the same clips. It is three times faster and needs a third of the
+memory, but it is no clear win in any view, so LLMDet stays the default. From straight above it finds
+far more cars and names trucks wrongly. All numbers are in [detectors.md](detectors.md).
+
 ## Two real clips, judged by eye
 
 These clips have no ground truth. An AI assistant, not a person, looked at samples and called each
@@ -144,8 +156,9 @@ See [quality.md](quality.md).
 
 ## Not tried yet
 
-- The second detectors (OWLv2, MM Grounding DINO) and the SAM 2.1 masks have only run with made-up
-  models in the tests, never with their real weights.
+- MM Grounding DINO and the SAM 2.1 masks have only run with made-up models in the tests, never with
+  their real weights. OWLv2 has been scored ([detectors.md](detectors.md)), but the `cross-check`
+  command that uses it has not.
 - The review files were exported from a real clip, changed by a script and read back. They have
   not been opened in CVAT itself.
 - No model has been trained on an exported dataset.

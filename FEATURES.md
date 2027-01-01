@@ -22,24 +22,26 @@ A real run shows that a feature works, not that its labels are right.
 | Ask Qwen what each tracked object is, and mark disagreements and duplicates as doubtful. Only on request; `class_check.in_run` is off | `check-classes` | `classcheck.py`, `duplicates.py` | Unit tests; real run and scores on the three AirSim clips ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
 | Score the class check against exact labels | `score-checks` | `scorecheck.py` | Unit tests, used on the AirSim clips |
 | Leave out near-identical frames when exporting. Off | setting `export.thin` | `thin.py` | Unit tests; frames counted on the AirSim clips. Effect on training not measured |
-| Different detector and tracker settings for each view | settings `detect.by_view`, `track.by_view` | `config.py` | Unit tests; not used by default |
+| Different detector and tracker settings for each view | settings `detect.by_view`, `track.by_view` | `config.py` | Unit tests; not used by default. An example is in [docs/detectors.md](docs/detectors.md) |
 | Pick frames for labelling by hand | `pick-frames` | `cli.py` | Unit tests; no frames have been labelled yet |
 | Send a dataset to a private Hugging Face repository | `upload` | `hub.py` | Unit tests |
 | Write labels for CVAT and read corrections back | `review-export`, `review-import` | `review.py`, `labels.py` | Unit tests and a file changed by a script; never opened in CVAT |
 | Reuse finished stages and never overwrite records | all | `runs.py`, `store.py` | Unit tests, real run |
 
-## Written, never run with real models
+## New or not fully tested
 
-These have only been tested with made-up models. Nothing is known about how well they work.
+The last column says what is known about each. Unless it names a score, nothing is known about how well
+the feature works.
 
 | Feature | Command | Code | State |
 |---|---|---|---|
-| Class proposals from full frames and zoomed-in tiles, with synonyms merged and the support of each class counted | `run`, `propose` | `propose.py`, `asking.py` | **Used for every new clip.** AirSim scores: better at eye level, worse top-down ([docs/results.md](docs/results.md#longer-class-lists)) |
+| Class proposals from full frames and zoomed-in tiles | `run`, `propose` | `propose.py`, `asking.py` | **Used at eye level.** Scored on AirSim: better there, worse top-down ([docs/results.md](docs/results.md#longer-class-lists)) |
+| Class proposals from one question about four full frames | `run`, `propose` | `propose.py` | **Used for all other views.** Gives the same lists as the ones scored on AirSim |
 | Starter list of usual classes: confirmed by the model, added whole, or used as the only classes allowed | settings `propose.scene`, `propose.starter` | `propose.py` | Off. Scored on AirSim |
 | Protection of class files a person has edited or approved | `run --propose-again` | `classes.py` | On |
 | Exporting the suggested class in place of the label | setting `class_check.apply` | `classcheck.py`, `export.py` | Off. The suggestions were scored: they help from straight above, not in the other views |
 | Training a small detector (RF-DETR) on our labels or on exact ones, scored on held-out frames | `train` | `train.py`, `trial.py`, `samples.py`, `models/rfdetr.py` | In progress |
-| Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports |
+| Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 31 December 2026 all 296 tests passed, without a GPU.
+On 1 January 2027 all 312 tests passed, without a GPU.

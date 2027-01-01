@@ -4,7 +4,7 @@ import json
 import pytest
 
 from perceptra.config import load_config
-from perceptra.propose import propose_classes
+from perceptra.propose import method_for, propose_classes, propose_together
 
 FRAMES = [{"frame_id": f"f{i}", "recording_id": "rec", "width": 100, "height": 100}
           for i in range(10)]
@@ -134,3 +134,38 @@ def test_short_clips_do_not_need_two_frames():
 def test_unknown_choices_are_explained(change, problem):
     with pytest.raises(ValueError, match=problem):
         propose(lambda q, _: names("car"), **change)
+
+
+def test_frames_can_be_shown_together_in_one_question():
+    shown = []
+
+    def answer(frames, prompt):
+        shown.append(([f["frame_id"] for f in frames], prompt))
+        return names("car", "bus", "tree")
+    limits = {"frames": 4, "max_classes": 2, "max_new_tokens": 900}
+    classes, stats = propose_together(answer, FRAMES, settings(together=limits))
+    assert [ids for ids, _ in shown] == [["f1", "f3", "f6", "f8"]]
+    assert "These 4 images" in shown[0][1] and "at most 2" in shown[0][1]
+    assert [c["name"] for c in classes] == ["car", "bus"]
+    assert stats["classes"] == classes and stats["frames"] == ["f1", "f3", "f6", "f8"]
+
+
+def test_frames_together_need_frames():
+    with pytest.raises(ValueError, match="no frames"):
+        propose_together(lambda *_: names("car"), [], settings())
+
+
+@pytest.mark.parametrize("view,method", [
+    ("eye-level", "tiles"), ("high-angle", "together"), ("top-down", "together"),
+    ("unknown", "together"), (None, "together")])
+def test_each_view_uses_the_method_that_scored_best(view, method):
+    assert method_for(view, load_config(None)["propose"]) == method
+
+
+def test_a_starter_list_needs_the_tiles():
+    assert method_for("top-down", {**load_config(None)["propose"], "scene": "road"}) == "tiles"
+
+
+def test_an_unknown_method_is_explained():
+    with pytest.raises(ValueError, match="guess"):
+        method_for("top-down", settings(by_view={"top-down": {"method": "guess"}}))
