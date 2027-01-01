@@ -18,13 +18,24 @@ def _cuda():
     return torch.cuda if torch.cuda.is_available() else None
 
 
+def identity_of(stage, recording_id, *, model, settings, revision=None, prompts=None,
+                input_runs=()):
+    """Everything that decides a stage's result. The same identity means the same run."""
+    return {"stage": stage, "recording_id": recording_id, "model": model, "revision": revision,
+            "settings": settings, "prompts": prompts, "input_runs": list(input_runs)}
+
+
+def stored_run(store, stage, recording_id, **parts):
+    """The stored run with exactly these settings and inputs, or None. Runs nothing."""
+    return store.cached_run(key_of(**identity_of(stage, recording_id, **parts)))
+
+
 def run_stage(store, stage, recording_id, work, *, model, settings, revision=None,
               prompts=None, input_runs=(), uses_gpu=False,
               table="annotations"):
     """Return the run row. `work(run_id)` gives (rows for `table`, stats) and runs only if needed."""
-    identity = {"stage": stage, "recording_id": recording_id, "model": model,
-                "revision": revision, "settings": settings, "prompts": prompts,
-                "input_runs": list(input_runs)}
+    identity = identity_of(stage, recording_id, model=model, settings=settings,
+                           revision=revision, prompts=prompts, input_runs=input_runs)
     cache_key = key_of(**identity)
     earlier = store.cached_run(cache_key)
     if earlier:

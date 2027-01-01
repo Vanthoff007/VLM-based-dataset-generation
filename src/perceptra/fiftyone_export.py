@@ -13,18 +13,14 @@ from perceptra.labels import is_reviewed
 FIELD = "perceptra"  # name of the label field in FiftyOne
 
 
-def check_records(store, version_id):
-    """What the newest quality check said about each label of a dataset, by annotation id.
+def check_records(store, version_id, check_run_id):
+    """What a quality check said about each label of a dataset, by annotation id.
 
     A label that a person has reviewed is `reviewed`, whatever the check said before.
     """
-    version = store.one("dataset_versions", dataset_version_id=version_id)
-    runs = [r for r in store.rows("runs", stage="check", recording_id=version["recording_id"])
-            if r["input_runs"][0] == version["track_run_id"]]
-    checked = store.checks(runs[-1]["run_id"]) if runs else {}
     reviewed = {a["annotation_id"]: {"status": "reviewed", "reasons": []}
                 for a in store.dataset_annotations(version_id) if is_reviewed(a)}
-    return {**checked, **reviewed}
+    return {**store.checks(check_run_id), **reviewed}
 
 
 def _label(annotation, image, names, checks):

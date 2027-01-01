@@ -77,14 +77,11 @@ def test_an_existing_fiftyone_dataset_is_never_replaced(dataset, monkeypatch):
         open_in_fiftyone(dataset, CHECKS, "name")
 
 
-def test_check_records_come_from_the_newest_check_of_these_tracks(store):
-    store.append("dataset_versions", [{"dataset_version_id": "ds", "recording_id": "rec",
-                                       "track_run_id": "t"}])
-    assert check_records(store, "ds") == {}
-    store.append("runs", [
-        {"run_id": run, "stage": "check", "recording_id": "rec", "input_runs": [tracks]}
-        for run, tracks in (("old", "t"), ("new", "t"), ("other", "t2"))])
+def test_check_records_come_from_the_check_that_is_asked_for(store):
+    store.append("runs", [{"run_id": run, "stage": "check", "recording_id": "rec",
+                           "input_runs": ["t"]} for run in ("old", "new")])
     store.append("quality_checks", [
         {"check_id": run, "annotation_id": "a", "run_id": run, "status": status, "reasons": []}
-        for run, status in (("old", "passed"), ("new", "doubtful"), ("other", "passed"))])
-    assert check_records(store, "ds")["a"]["status"] == "doubtful"
+        for run, status in (("old", "passed"), ("new", "doubtful"))])
+    assert check_records(store, "ds", "old")["a"]["status"] == "passed"
+    assert check_records(store, "ds", "new")["a"]["status"] == "doubtful"

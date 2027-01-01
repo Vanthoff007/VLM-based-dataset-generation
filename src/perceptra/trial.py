@@ -9,13 +9,17 @@ import json
 from pathlib import Path
 
 from perceptra.detect import detect_frame
-from perceptra.evaluate import _simulated_truth, load_mapping, score
+from perceptra.evaluate import _simulated_truth, load_mapping, score, truth_run
 from perceptra.labels import current_labels
 from perceptra.samples import stored_samples, time_blocks
 from perceptra.thin import choose_frames
 from perceptra.tiling import make_tiles
 
 SOURCES = ("ours", "passed", "exact")  # labels; those the quality checks pass; the ground truth
+
+
+def _limit(pipe):
+    return pipe.cfg["airsim"]["min_object_pixels"]
 
 
 def _names(truth):
@@ -25,10 +29,10 @@ def _names(truth):
 def _labels(pipe, recording_id, source, mapping_path, names):
     """The labels to train on, and how their classes map to those of the ground truth."""
     if source == "exact":
-        run = pipe.store.one("runs", stage="ground_truth", recording_id=recording_id)
+        run = truth_run(pipe.store, recording_id, _limit(pipe))
         return [a for a in pipe.store.annotations(run["run_id"])
                 if a["kind"] == "ground_truth"], {n: n for n in names}
-    track_run_id = pipe.store.one("runs", stage="track", recording_id=recording_id)["run_id"]
+    track_run_id = pipe._track_run(recording_id)["run_id"]
     labels, _ = current_labels(pipe.store, track_run_id)
     if source == "passed":
         checks = pipe.store.checks(pipe.check(recording_id, track_run_id)["run_id"])
@@ -43,7 +47,7 @@ def training_samples(pipe, recordings, source, mapping_path, thin=False):
         raise ValueError(f"unknown labels {source!r}; use one of {', '.join(SOURCES)}")
     settings, truths = pipe.cfg["train"], {}
     for recording_id in recordings:
-        truths[recording_id] = _simulated_truth(pipe.store, recording_id)
+        truths[recording_id] = _simulated_truth(pipe.store, recording_id, _limit(pipe))
         if not truths[recording_id]:
             raise ValueError(f"{recording_id} has no simulated ground truth")
     names = sorted({n for truth in truths.values() for n in _names(truth)})
@@ -74,7 +78,7 @@ def score_held_out(pipe, detector, names, recordings):
     settings, threshold = pipe.cfg["train"], pipe.cfg["eval"]["iou"]
     report = []
     for recording_id in recordings:
-        truth = _simulated_truth(pipe.store, recording_id)
+        truth = _simulated_truth(pipe.store, recording_id, _limit(pipe))
         _, frames = time_blocks(pipe.store.frames(recording_id, sampled_only=True),
                                 settings["train_share"], settings["gap_share"])
         pairs = [(truth[f["frame_id"]], _found(detector, pipe.read(f), names, pipe.cfg["detect"]))

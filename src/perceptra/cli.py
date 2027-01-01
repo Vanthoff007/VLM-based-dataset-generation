@@ -10,6 +10,7 @@ import yaml
 from huggingface_hub import HfApi
 
 from perceptra.airsim import is_airsim_folder
+from perceptra.classes import read_class_file
 from perceptra.config import load_config
 from perceptra.evaluate import SIMULATED, evaluate_recordings, format_report, pick_frames
 from perceptra.export import SELECTIONS, trace, validate_dataset
@@ -114,8 +115,15 @@ def cmd_propose(pipe, args):
     return 0
 
 
+def chosen_tracks(pipe, args):
+    """The tracks that a command works on. Says which, since a clip can have several."""
+    run = pipe._track_run(args.recording, args.run)
+    print(f"{'tracks':>13}: {run['run_id']}, found by {pipe.found_by(run)}")
+    return run["run_id"]
+
+
 def cmd_check(pipe, args):
-    stats = pipe.check(args.recording)["stats"]
+    stats = pipe.check(args.recording, chosen_tracks(pipe, args))["stats"]
     print(quality_line(stats))
     for name, counts in sorted(stats["per_class"].items()):
         print(f"  {name}: {counts}")
@@ -123,7 +131,7 @@ def cmd_check(pipe, args):
 
 
 def cmd_check_classes(pipe, args):
-    stats = pipe.check_classes(args.recording)["stats"]
+    stats = pipe.check_classes(args.recording, chosen_tracks(pipe, args))["stats"]
     print(f"passed {stats['passed']}, doubtful {stats['doubtful']}, not checked "
           f"{stats['not_checked']} labels; {stats['questions']} crops shown, "
           f"{stats['unreadable']} answers unreadable")
@@ -138,12 +146,12 @@ def cmd_check_classes(pipe, args):
 
 
 def cmd_export(pipe, args):
-    return int(not show(pipe.finish(args.recording, labels=args.labels),
+    return int(not show(pipe.finish(args.recording, chosen_tracks(pipe, args), args.labels),
                         ("dataset", "preview", "labels")))
 
 
 def cmd_cross_check(pipe, args):
-    stats = pipe.cross_check(args.recording)["stats"]
+    stats = pipe.cross_check(args.recording, chosen_tracks(pipe, args))["stats"]
     print(f"the second model agrees with {stats['passed']} labels and not with "
           f"{stats['doubtful']}")
     if not stats["independent"]:
@@ -152,13 +160,13 @@ def cmd_cross_check(pipe, args):
 
 
 def cmd_mask(pipe, args):
-    stats = pipe.mask(args.recording)["stats"]
+    stats = pipe.mask(args.recording, chosen_tracks(pipe, args))["stats"]
     print(f"{stats['masks']} masks stored, {stats['empty']} labels without one")
     return 0
 
 
 def cmd_review_export(pipe, args):
-    folder = pipe.review_export(args.recording, args.max_frames)
+    folder = pipe.review_export(args.recording, args.max_frames, chosen_tracks(pipe, args))
     print(f"Follow {folder / 'HOW_TO.txt'} to review {len(list((folder / 'images').iterdir()))} "
           "images in CVAT")
     return 0
@@ -170,7 +178,9 @@ def cmd_review_import(pipe, args):
     print(", ".join(f"{k} {stats[k]}" for k in ("confirmed", "corrected", "rejected", "added")))
     if stats["images_missing"]:
         print(f"{stats['images_missing']} images are missing from the file and stay unreviewed")
-    return int(not show(pipe.finish(run["recording_id"]), ("dataset", "preview", "labels")))
+    # The corrections belong to the tracks that were sent out, whatever the settings are by now.
+    return int(not show(pipe.finish(run["recording_id"], run["input_runs"][0]),
+                        ("dataset", "preview", "labels")))
 
 
 def cmd_list(pipe, args):
@@ -188,7 +198,8 @@ def cmd_list(pipe, args):
 
 
 def cmd_trace(pipe, args):
-    print(json.dumps(trace(pipe.store, args.dataset, args.label), indent=2))
+    print(json.dumps(trace(pipe.store, args.dataset, args.label,
+                           pipe.dataset_check(args.dataset)), indent=2))
     return 0
 
 
@@ -199,17 +210,16 @@ def cmd_validate(pipe, args):
 
 
 def cmd_fiftyone(pipe, args):
-    dataset = open_in_fiftyone(pipe.outputs / "datasets" / args.dataset,
-                               check_records(pipe.store, args.dataset), args.name or args.dataset)
+    checks = check_records(pipe.store, args.dataset, pipe.dataset_check(args.dataset))
+    dataset = open_in_fiftyone(pipe.outputs / "datasets" / args.dataset, checks,
+                               args.name or args.dataset)
     print(f"{len(dataset)} pictures added; look at them with "
           f"`uv run --extra fiftyone fiftyone app launch {dataset.name}`")
     return 0
 
 
 def cmd_pick(pipe, args):
-    run = pipe.store.one("runs", stage="detect", recording_id=args.recording)
-    classes = pipe.store.one("class_versions",
-                             class_version_id=run["settings"]["class_version_id"])
+    classes = read_class_file(pipe.class_file(args.recording))
     folder = pick_frames(pipe.store, args.recording, pipe.work, args.out, args.count,
                          [c["name"] for c in classes["classes"]])
     print(f"Draw boxes for the images in {folder}, save them as COCO in labels.json,\n"
@@ -217,14 +227,32 @@ def cmd_pick(pipe, args):
     return 0
 
 
+def runs_to_score(pipe, args, stage, current, otherwise=()):
+    """One stored run per recording: the one named with --run, else the one of the settings now."""
+    named = {}
+    for run in (pipe.named_run(stage, run_id) for run_id in args.run):
+        if run["recording_id"] in named:
+            raise ValueError(f"--run names {run['recording_id']} twice; score its runs one by one")
+        named[run["recording_id"]] = run
+    ids = args.recordings or list(named) or otherwise
+    for recording_id in set(named) - set(ids):
+        raise ValueError(f"{named[recording_id]['run_id']} belongs to {recording_id}, which is "
+                         "not one of the recordings to score")
+    return [named.get(i) or current(i) for i in ids]
+
+
 def cmd_eval(pipe, args):
-    ids = args.recordings or [r["recording_id"] for r in
-                              pipe.store.rows("recordings", simulated=True)]
-    if not ids:
+    simulated = [r["recording_id"] for r in pipe.store.rows("recordings", simulated=True)]
+    runs = runs_to_score(pipe, args, "track", pipe._track_run, simulated)
+    if not runs:
         raise ValueError("no simulated recordings; name a recording and give --labels")
-    report = evaluate_recordings(pipe.store, ids, args.mapping, args.labels,
-                                 pipe.cfg["eval"]["iou"])
-    print(format_report(report))
+    report = evaluate_recordings(pipe.store, runs, args.mapping, args.labels,
+                                 pipe.cfg["eval"]["iou"], pipe.cfg["airsim"]["min_object_pixels"])
+    report["found_by"] = {run["run_id"]: pipe.found_by(run) for run in runs}
+    for run in runs:
+        print(f"scored: {run['recording_id']}, tracks {run['run_id']}, found by "
+              f"{report['found_by'][run['run_id']]}")
+    print("\n" + format_report(report))
     print(f"Class mapping: {args.mapping}")
     if args.json:
         Path(args.json).write_text(json.dumps(report, indent=2))
@@ -234,9 +262,15 @@ def cmd_eval(pipe, args):
 def cmd_score_checks(pipe, args):
     """Score stored class checks. Nothing is asked again, so this needs no GPU."""
     reports = []
-    for recording_id in args.recordings:
-        run = pipe.store.one("runs", stage="class_check", recording_id=recording_id)
-        reports.append(score_class_check(pipe.store, run, args.mapping, pipe.cfg["eval"]["iou"]))
+    runs = runs_to_score(pipe, args, "class_check", pipe.class_check_run)
+    if not runs:
+        raise ValueError("name a recording, or a stored class check with --run")
+    for run in runs:
+        reports.append(score_class_check(pipe.store, run, args.mapping, pipe.cfg["eval"]["iou"],
+                                         pipe.cfg["airsim"]["min_object_pixels"]))
+        tracks = pipe.named_run("track", run["input_runs"][0])
+        print(f"scored: class check {run['run_id']} by {run['model']}, of tracks "
+              f"{tracks['run_id']}, found by {pipe.found_by(tracks)}")
         print(SIMULATED)
         print(format_check_report(reports[-1]) + "\n")
     if args.json:
@@ -309,6 +343,10 @@ def build_parser():
         sub.set_defaults(function=function)
         return sub
 
+    def add_run(sub):
+        sub.add_argument("--run", help="use these stored tracks (run_... from `list`); default: "
+                                       "those made with the current settings and class list")
+
     for name, function, text in (
         ("run", cmd_run, "Turn clips or AirSim folders into checked datasets"),
         ("propose", cmd_propose, "Only propose class lists, for editing before a run"),
@@ -324,19 +362,25 @@ def build_parser():
                              help="send each checked dataset to a private Hugging Face repository")
     sub = command("check", cmd_check, "Mark the labels of a recording as passed or doubtful")
     sub.add_argument("recording")
+    add_run(sub)
     sub = command("check-classes", cmd_check_classes,
                   "Ask a vision-language model what each tracked object is")
     sub.add_argument("recording")
+    add_run(sub)
     sub = command("export", cmd_export, "Write a dataset version from the stored labels")
     sub.add_argument("recording")
+    add_run(sub)
     sub.add_argument("--labels", choices=SELECTIONS, help="default: export.labels in the settings")
     sub = command("cross-check", cmd_cross_check, "Compare the labels with a second detector")
     sub.add_argument("recording")
+    add_run(sub)
     sub = command("mask", cmd_mask, "Store a segmentation mask for every label")
     sub.add_argument("recording")
+    add_run(sub)
     sub = command("review-export", cmd_review_export,
                   "Write doubtful labels and their frames as files for CVAT")
     sub.add_argument("recording")
+    add_run(sub)
     sub.add_argument("--max-frames", type=int, help="review at most this many frames")
     sub = command("review-import", cmd_review_import,
                   "Read a corrected CVAT file and write a new dataset version")
@@ -366,13 +410,18 @@ def build_parser():
     sub.add_argument("--out", default="hand_labels")
     sub = command("eval", cmd_eval, "Score labels per class and view against ground truth")
     sub.add_argument("recordings", nargs="*", help="default: all simulated recordings")
+    sub.add_argument("--run", action="append", default=[],
+                     help="score these stored tracks (run_... from `list`), one per recording; "
+                          "default: those made with the current settings and class list")
     sub.add_argument("--labels", action="append", default=[], help="hand-labelled COCO file")
     sub.add_argument("--mapping", default="class_mapping.yaml",
                      help="editable file linking proposed names to ground-truth names")
     sub.add_argument("--json", help="also write the full report to this file")
     sub = command("score-checks", cmd_score_checks,
                   "Score stored class checks against simulated ground truth")
-    sub.add_argument("recordings", nargs="+")
+    sub.add_argument("recordings", nargs="*", help="needed unless --run names a class check")
+    sub.add_argument("--run", action="append", default=[],
+                     help="score this stored class check (run_... from `list`), one per recording")
     sub.add_argument("--mapping", default="class_mapping.yaml",
                      help="editable file linking proposed names to ground-truth names")
     sub.add_argument("--json", help="also write the full report, track by track, to this file")

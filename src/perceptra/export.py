@@ -114,15 +114,14 @@ def _select(store, track_run, labels, check_run_id):
         {**choice, "reviews": reviews} if reviews else choice
 
 
-def export_dataset(recording_id, store, work, out, val_fraction, min_side, track_run_id=None,
-                   labels="all", check_run_id=None, relabel_run_id=None, thin_run_id=None):
+def export_dataset(recording_id, store, work, out, val_fraction, min_side, *,
+                   track_run_id, labels="all", check_run_id=None, relabel_run_id=None, thin_run_id=None):
     """Write a dataset version. The same input and settings always give the same version."""
     if not 0 <= val_fraction < 1:
         raise ValueError("val_fraction must be at least 0 and below 1")
     work, out = Path(work), Path(out)
     recording = store.one("recordings", recording_id=recording_id)
-    track_run = store.one("runs", run_id=track_run_id) if track_run_id else store.one(
-        "runs", stage="track", recording_id=recording_id)
+    track_run = store.one("runs", run_id=track_run_id)
     detect_run = store.one("runs", run_id=track_run["input_runs"][0])
     classes = store.one("class_versions",
                         class_version_id=detect_run["settings"]["class_version_id"])
@@ -204,8 +203,8 @@ def exported_frames(folder):
         (Path(folder) / "annotations" / f"instances_{split}.json").read_text())["images"]}
 
 
-def trace(store, dataset_version_id, coco_annotation_id):
-    """Everything behind one exported label: frame, model runs and class list."""
+def trace(store, dataset_version_id, coco_annotation_id, check_run_id=None):
+    """Everything behind one exported label: frame, model runs, class list and what a check said."""
     row = store.one("dataset_labels", dataset_version_id=dataset_version_id,
                     coco_annotation_id=coco_annotation_id)
     chain = [store.one("annotations", annotation_id=row["annotation_id"])]
@@ -213,8 +212,8 @@ def trace(store, dataset_version_id, coco_annotation_id):
         chain.append(store.one("annotations", annotation_id=chain[-1]["parent_id"]))
     version = store.one("dataset_versions", dataset_version_id=dataset_version_id)
     frame = store.one("frames", frame_id=row["frame_id"])
-    quality = [r for a in chain for r in store.rows("quality_checks",
-                                                    annotation_id=a["annotation_id"])]
+    checked = store.checks(check_run_id) if check_run_id else {}
+    quality = [checked[a["annotation_id"]] for a in chain if a["annotation_id"] in checked]
     return {
         "annotations": chain, "frame": frame, "quality": quality[-1] if quality else None,
         "recording": store.one("recordings", recording_id=frame["recording_id"]),

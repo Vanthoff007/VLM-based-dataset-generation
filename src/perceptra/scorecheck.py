@@ -119,10 +119,10 @@ def compare_labels(truth, labels, status, suggested, mapping, threshold, same_io
             for k, v in variants(labels, status, suggested, same_iou).items()}
 
 
-def score_class_check(store, check_run, mapping_path, threshold):
+def score_class_check(store, check_run, mapping_path, threshold, min_pixels=None):
     """Everything above for one stored class check of a simulated recording."""
     recording_id = check_run["recording_id"]
-    truth = _simulated_truth(store, recording_id)
+    truth = _simulated_truth(store, recording_id, min_pixels)
     if not truth:
         raise ValueError(f"{recording_id} has no simulated ground truth to score against")
     labels = store.annotations(check_run["input_runs"][0])
@@ -134,7 +134,8 @@ def score_class_check(store, check_run, mapping_path, threshold):
               for r in store.rows("quality_checks", run_id=check_run["run_id"])}
     real = true_tracks(truth, labels, threshold)
     return {
-        "recording_id": recording_id, "check_run": check_run["run_id"], "iou": threshold,
+        "recording_id": recording_id, "check_run": check_run["run_id"],
+        "track_run": check_run["input_runs"][0], "iou": threshold,
         "unmapped": unmapped, "questions": check_run["stats"]["questions"],
         "unreadable": check_run["stats"]["unreadable"],
         "checks": judge_checks(tracks, real, mapping),

@@ -98,13 +98,5 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   It is still used for views from above.
 - **Next step:** none. The class check needs 3.3 GB.
 
-## 11. `eval` may score another run than you expect
-
-- **Evidence:** it always scores the newest stored tracks of a clip. If you change a setting, run, change it
-  back and run again, the first result is reused, but the newest stored one still belongs to the other
-  setting. This happened in one of our own tests. All numbers published from that store were checked again by
-  run number, and they are right.
-- **Next step:** let `eval` take a run number, and print which run it scored.
-
 Limits that are known and accepted for now are in the
 [README](README.md#known-limits).

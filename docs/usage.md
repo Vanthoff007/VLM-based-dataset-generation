@@ -70,6 +70,24 @@ uv run perceptra validate <dataset version>
 uv run perceptra trace <dataset version> <COCO annotation id>
 ```
 
+## Which stored run a command uses
+
+Every run is kept, so a clip can have several sets of tracks, for example from two detectors. `check`,
+`check-classes`, `export`, `cross-check`, `mask`, `review-export` and `eval` use the tracks made with the
+settings and the class list in force now, and print which those are and which detectors found them. So if you
+ran a clip with `--config`, give the same `--config` to these commands.
+
+If no stored tracks fit, for example after you edited the class list, they stop and list the ones there are.
+Run the clip again, or name one:
+
+```bash
+uv run perceptra export <recording id> --run <track run id>
+```
+
+`uv run perceptra list` shows all runs. `review-import` always uses the tracks the review was made from.
+`upload` and `validate` work on the dataset you name. `fiftyone` and `trace` show the check that the dataset
+was made with, or if it holds all labels, a check of its tracks with the settings in force now.
+
 ## Checking and correcting labels
 
 `run` marks every label as passed or doubtful. To see the counts again:
@@ -191,6 +209,9 @@ uv run perceptra pick-frames <recording id> --count 20
 ```bash
 uv run perceptra eval <recording id> --labels hand_labels/<recording id>/labels.json
 ```
+
+`eval` says which tracks it scored. To score others, for example to compare two detectors, name them:
+`uv run perceptra eval --run <track run id>`. `score-checks` takes the number of a class check the same way.
 
 Frames you have not marked as `reviewed` are not scored. Label frames without looking at the
 model's output first, or the score will flatter the model.

@@ -92,7 +92,8 @@ def other_settings(cfg, args):
 
 def compare(pipe, recording_id, other, mapping_path):
     store, view = pipe.store, pipe._view(recording_id)
-    truth, iou = _simulated_truth(store, recording_id), pipe.cfg["eval"]["iou"]
+    truth = _simulated_truth(store, recording_id, pipe.cfg["airsim"]["min_object_pixels"])
+    iou = pipe.cfg["eval"]["iou"]
     used = store.one("runs", run_id=pipe._track_run(recording_id)["input_runs"][0])
     classes = store.one("class_versions",
                         class_version_id=used["settings"]["class_version_id"])["classes"]

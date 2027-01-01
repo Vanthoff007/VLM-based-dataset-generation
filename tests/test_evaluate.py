@@ -86,11 +86,15 @@ def add_tracks(store, rec, boxes, cls="car"):
     store.append("runs", [{"run_id": f"run_{rec}", "stage": "track", "recording_id": rec}])
 
 
+def tracks_of(store, rec):
+    return [store.one("runs", run_id=f"run_{rec}")]
+
+
 def test_simulated_recording_is_scored_and_labelled_simulated(airsim_dir, store, tmp_path):
     rec = import_airsim(airsim_dir, store, tmp_path / "work", sample_fps=None, min_pixels=1)
     add_tracks(store, rec, [(5, 10, 25, 30), (15, 10, 35, 30), (25, 10, 45, 30)])
     (tmp_path / "map.yaml").write_text("mapping: {car: vehicle}\n")
-    report = evaluate_recordings(store, [rec], tmp_path / "map.yaml")
+    report = evaluate_recordings(store, tracks_of(store, rec), tmp_path / "map.yaml")
     group = report["groups"][0]
     assert (group["view"], group["simulated"]) == ("top-down", True)
     assert "SIMULATED" in group["label"] and "not real-world" in group["label"]
@@ -102,7 +106,7 @@ def test_simulated_recording_is_scored_and_labelled_simulated(airsim_dir, store,
 def test_small_simulated_objects_reach_the_score_as_small(airsim_dir, store, tmp_path):
     rec = import_airsim(airsim_dir, store, tmp_path / "work", sample_fps=None, min_pixels=100)
     add_tracks(store, rec, [(60, 40, 66, 50)] * 3, cls="pedestrian")
-    person = evaluate_recordings(store, [rec], tmp_path / "m.yaml")["groups"][0]["classes"][
+    person = evaluate_recordings(store, tracks_of(store, rec), tmp_path / "m.yaml")["groups"][0]["classes"][
         "pedestrian"]
     assert (person["truth"], person["small"], person["fp"]) == (0, 2, 1)
 
@@ -126,7 +130,7 @@ def test_picked_frames_spread_over_the_clip_without_any_labels(tmp_path, store):
 def test_unreviewed_hand_labels_are_refused(tmp_path, store):
     rec, path = hand_labelled(tmp_path, store)
     with pytest.raises(ValueError, match="reviewed"):
-        evaluate_recordings(store, [rec], tmp_path / "m.yaml", hand_labels=[path])
+        evaluate_recordings(store, tracks_of(store, rec), tmp_path / "m.yaml", hand_labels=[path])
 
 
 def test_only_reviewed_frames_are_scored(tmp_path, store):
@@ -136,7 +140,7 @@ def test_only_reviewed_frames_are_scored(tmp_path, store):
     coco["annotations"] = [{"id": 1, "image_id": coco["images"][0]["id"], "category_id": 1,
                             "bbox": [5, 5, 20, 20]}]
     path.write_text(json.dumps(coco))
-    group = evaluate_recordings(store, [rec], tmp_path / "m.yaml", hand_labels=[path])["groups"][0]
+    group = evaluate_recordings(store, tracks_of(store, rec), tmp_path / "m.yaml", hand_labels=[path])["groups"][0]
     assert group["simulated"] is False and group["frames"] == 1
     assert group["classes"]["car"]["tp"] == 1 and group["classes"]["car"]["fp"] == 0
     assert group["classes"]["car"]["id_switches"] is None  # hand labels carry no identities

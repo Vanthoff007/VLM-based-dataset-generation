@@ -152,8 +152,19 @@ def _hand_truth(paths, recording_id):
     return truth
 
 
-def _simulated_truth(store, recording_id):
-    run = store.latest_run("ground_truth", recording_id)
+def truth_run(store, recording_id, min_pixels=None):
+    """The newest stored ground truth, or None. `min_pixels` asks for the one with that limit."""
+    runs = store.rows("runs", stage="ground_truth", recording_id=recording_id)
+    fitting = [r for r in runs if min_pixels is None
+               or r["settings"]["min_object_pixels"] == min_pixels]
+    if runs and not fitting:
+        raise LookupError(f"{recording_id} has no stored ground truth for airsim.min_object_pixels"
+                          f" = {min_pixels}; run the clip again with these settings")
+    return fitting[-1] if fitting else None
+
+
+def _simulated_truth(store, recording_id, min_pixels=None):
+    run = truth_run(store, recording_id, min_pixels)
     if run is None:
         return None
     truth = {f["frame_id"]: [] for f in store.frames(recording_id, sampled_only=True)}
@@ -162,17 +173,21 @@ def _simulated_truth(store, recording_id):
     return truth
 
 
-def evaluate_recordings(store, recording_ids, mapping_path, hand_labels=(), threshold=0.5):
-    """Results per class for each view, with simulated and real video always kept apart."""
+def evaluate_recordings(store, track_runs, mapping_path, hand_labels=(), threshold=0.5,
+                        min_pixels=None):
+    """Results per class for each view, with simulated and real video always kept apart.
+
+    `track_runs` are the runs to score, one per recording.
+    """
     loaded = []
-    for recording_id in recording_ids:
+    for run in track_runs:
+        recording_id = run["recording_id"]
         recording = store.one("recordings", recording_id=recording_id)
-        truth = _simulated_truth(store, recording_id) if recording["simulated"] \
+        truth = _simulated_truth(store, recording_id, min_pixels) if recording["simulated"] \
             else _hand_truth(hand_labels, recording_id)
         if not truth:
             raise ValueError(f"no ground truth for {recording['file_name']}: pick frames and "
                              "label them by hand first")
-        run = store.one("runs", stage="track", recording_id=recording_id)
         loaded.append((recording, truth, run, store.annotations(run["run_id"])))
 
     truth_names = {o["class_name"] for _, truth, _, _ in loaded for f in truth.values() for o in f}

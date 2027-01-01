@@ -1,5 +1,6 @@
 """Run the stages in order. Stages exchange data only through the record store."""
 
+import json
 import logging
 from collections import Counter
 from contextlib import contextmanager
@@ -15,9 +16,15 @@ from perceptra.classcheck import (
     relabel_rows,
     suggestions,
 )
-from perceptra.classes import made_by_person, register_classes, write_class_file
+from perceptra.classes import (
+    made_by_person,
+    register_classes,
+    stored_classes,
+    write_class_file,
+)
 from perceptra.config import for_view
 from perceptra.detect import detect_recording
+from perceptra.evaluate import truth_run
 from perceptra.export import export_dataset, exported_frames, validate_dataset
 from perceptra.ingest import check_view, ingest_video
 from perceptra.labels import current_labels
@@ -32,7 +39,7 @@ from perceptra.propose import (
 )
 from perceptra.quality import CHECK_LOGIC, check_recording
 from perceptra.review import export_review, import_review
-from perceptra.runs import run_stage
+from perceptra.runs import key_of, run_stage, stored_run
 from perceptra.second import compare, mask_recording
 from perceptra.specialist import (
     asked_for,
@@ -47,6 +54,16 @@ from perceptra.track import TRACK_LOGIC, track_recording
 
 log = logging.getLogger("perceptra")
 GPU_STAGES = ("propose", "detect", "second_detect", "mask", "class_check")
+
+
+def _prompts(classes):
+    return [c.get("prompt", c["name"]) for c in classes]
+
+
+def _model_of(settings):
+    """How a run names its model."""
+    return {"model": settings.get("weights", settings["model"]),
+            "revision": settings.get("revision")}
 
 
 class Pipeline:
@@ -88,9 +105,9 @@ class Pipeline:
         if is_airsim_folder(path):
             if view is not None:
                 raise ValueError("an AirSim folder states its own view")
-            recording_id = import_airsim(path, self.store, self.work, fps,
-                                         self.cfg["airsim"]["min_object_pixels"])
-            stats = self.store.latest_run("ground_truth", recording_id)["stats"]
+            limit = self.cfg["airsim"]["min_object_pixels"]
+            recording_id = import_airsim(path, self.store, self.work, fps, limit)
+            stats = truth_run(self.store, recording_id, limit)["stats"]
             log.info("ground truth: %d boxes; %d objects too small to count", stats["objects"],
                      stats["too_small"])
             for c in stats["unmatched_colours"]:
@@ -150,19 +167,23 @@ class Pipeline:
     def _view(self, recording_id):
         return self.store.one("recordings", recording_id=recording_id)["view"] or "unknown"
 
-    def detect(self, recording_id, class_version):
+    def _detect_plan(self, recording_id, class_version):
+        """The settings of a detection with these classes, and the classes as the model gets them."""
         view = self._view(recording_id)
         cfg = for_view(self.cfg["detect"], view)
         settings = {k: v for k, v in cfg.items() if k not in ("mode_by_view", "specialist", "common")}
         settings |= {"mode": cfg["mode_by_view"][view],
                      "class_version_id": class_version["class_version_id"]}
-        frames = self.store.frames(recording_id, sampled_only=True)
         classes = class_version["classes"]
         own = usable_specialist(cfg["specialist"], view, classes, self.outputs) \
             or usable_common(cfg["common"], view, classes, self.cfg["propose"]["synonyms"])
         settings |= share_classes(own, classes, settings["mode"]) if own else {}
 
-        wanted = asked_for(own) if own and "specialist" not in settings else classes
+        return settings, asked_for(own) if own and "specialist" not in settings else classes
+
+    def detect(self, recording_id, class_version):
+        settings, wanted = self._detect_plan(recording_id, class_version)
+        frames = self.store.frames(recording_id, sampled_only=True)
 
         def find(used, wanted, run_id):
             with self._model(self._detectors, used) as model:
@@ -171,10 +192,10 @@ class Pipeline:
         def work(run_id):
             if "specialist" not in settings:
                 return find(settings, wanted, run_id)
-            return self._detect_with_both(find, settings, classes, run_id)
+            return self._detect_with_both(find, settings, class_version["classes"], run_id)
 
         return self._stage("detect", recording_id, work, settings,
-                           prompts=[c.get("prompt", c["name"]) for c in wanted])
+                           prompts=_prompts(wanted))
 
     @staticmethod
     def _detect_with_both(find, settings, classes, run_id):
@@ -204,11 +225,14 @@ class Pipeline:
             return {**beside["track"], "by_class": {name: kept for name in own["classes"]}}
         return {}
 
+    def _track_settings(self, recording_id, detect_run_id):
+        usual = for_view(self.cfg["track"], self._view(recording_id))
+        return {**usual, **self._limits(recording_id, detect_run_id, usual),
+                "logic_version": TRACK_LOGIC}
+
     def track(self, recording_id, detect_run_id):
         frames = self.store.frames(recording_id, sampled_only=True)
-        usual = for_view(self.cfg["track"], self._view(recording_id))
-        settings = {**usual, **self._limits(recording_id, detect_run_id, usual),
-                    "logic_version": TRACK_LOGIC}
+        settings = self._track_settings(recording_id, detect_run_id)
 
         def work(run_id):
             found = self.store.annotations(detect_run_id)
@@ -239,11 +263,32 @@ class Pipeline:
                                        *([asked["run_id"]] if asked else [])])
 
     def _class_check_run(self, track_run):
-        """The newest class check of these tracks, if there is one."""
-        found = [r for r in self.store.rows("runs", stage="class_check",
-                                            recording_id=track_run["recording_id"])
-                 if r["input_runs"][0] == track_run["run_id"]]
+        """The newest class check of these tracks with the settings in force, if there is one.
+
+        A review in between does not matter: the check still holds for the labels it saw.
+        """
+        of_tracks = [r for r in self.store.rows("runs", stage="class_check",
+                                                recording_id=track_run["recording_id"])
+                     if r["input_runs"][0] == track_run["run_id"]]
+        wanted = key_of(**self._class_check_settings())
+        found = [r for r in of_tracks if key_of(**r["settings"]) == wanted]
+        if of_tracks and not found:
+            log.warning("the class check of %s was made with other settings and is not used; "
+                        "check-classes makes a new one", track_run["run_id"])
         return found[-1] if found else None
+
+    def _class_check_settings(self):
+        return {k: v for k, v in self.cfg["class_check"].items()
+                if k not in ("in_run", "apply")} | {"logic_version": CLASS_CHECK_LOGIC}
+
+    def class_check_run(self, recording_id):
+        """The stored class check of the tracks in force, or an error. Asks no model."""
+        track_run = self._track_run(recording_id)
+        found = self._class_check_run(track_run)
+        if not found:
+            raise LookupError(f"no class check of {track_run['run_id']} was made with the current "
+                              "settings; run check-classes first, or name a stored one with --run")
+        return found
 
     def check_classes(self, recording_id, track_run_id=None):
         """Ask a vision-language model what each tracked object is. Labels stay as they are."""
@@ -251,8 +296,7 @@ class Pipeline:
         detect_run = self.store.one("runs", run_id=track_run["input_runs"][0])
         classes = self.store.one("class_versions", class_version_id=detect_run["settings"][
             "class_version_id"])["classes"]
-        settings = {k: v for k, v in self.cfg["class_check"].items()
-                    if k not in ("in_run", "apply")} | {"logic_version": CLASS_CHECK_LOGIC}
+        settings = self._class_check_settings()
         view = self.store.one("recordings", recording_id=recording_id)["view"]
         labels, reviews = current_labels(self.store, track_run["run_id"])
         frames = self.store.frames(recording_id, sampled_only=True)
@@ -277,9 +321,9 @@ class Pipeline:
                            {"model": "suggestions", "same_iou": same},
                            input_runs=[track_run_id, asked["run_id"], *reviews])
 
-    def cross_check(self, recording_id):
+    def cross_check(self, recording_id, track_run_id=None):
         """Compare the labels with a second detector. Recorded only; exports do not use it."""
-        track_run = self._track_run(recording_id)
+        track_run = self._track_run(recording_id, track_run_id)
         detect_run = self.store.one("runs", run_id=track_run["input_runs"][0])
         cfg = self.cfg["cross_check"]
         settings = {k: v for k, v in cfg.items() if k != "iou"}
@@ -294,7 +338,7 @@ class Pipeline:
                 return detect_recording(model, frames, self.read, classes, settings, run_id)
 
         second = self._stage("second_detect", recording_id, detect, settings,
-                             prompts=[c.get("prompt", c["name"]) for c in classes])
+                             prompts=_prompts(classes))
         first = detect_run["settings"]
         independent = FAMILY.get(cfg["model"]) not in {
             FAMILY.get(m["model"]) for m in (first, first.get("specialist", first))}
@@ -309,10 +353,10 @@ class Pipeline:
                            {"model": "agreement", "iou": cfg["iou"]}, table="quality_checks",
                            input_runs=[track_run["run_id"], second["run_id"]])
 
-    def mask(self, recording_id):
+    def mask(self, recording_id, track_run_id=None):
         """Store a mask for every label in force. Exports do not contain masks yet."""
         settings = self.cfg["mask"]
-        track_run_id = self._track_run(recording_id)["run_id"]
+        track_run_id = self._track_run(recording_id, track_run_id)["run_id"]
         labels, reviews = current_labels(self.store, track_run_id)
         frames = self.store.frames(recording_id, sampled_only=True)
 
@@ -323,10 +367,10 @@ class Pipeline:
         return self._stage("mask", recording_id, work, settings,
                            input_runs=[track_run_id, *reviews])
 
-    def review_export(self, recording_id, max_frames=None):
+    def review_export(self, recording_id, max_frames=None, track_run_id=None):
         """Write the doubtful labels and a sample of the others as a folder for CVAT."""
         settings = {**self.cfg["review"], **({"max_frames": max_frames} if max_frames else {})}
-        track_run_id = self._track_run(recording_id)["run_id"]
+        track_run_id = self._track_run(recording_id, track_run_id)["run_id"]
         check_run_id = self.check(recording_id, track_run_id)["run_id"]
         return export_review(self.store, self.work, self.outputs / "review", track_run_id,
                              check_run_id, settings)
@@ -336,15 +380,67 @@ class Pipeline:
         return import_review(self.store, folder, source, self.cfg["review"])
 
     def _track_run(self, recording_id, run_id=None):
-        return self.store.one("runs", stage="track", recording_id=recording_id,
-                              **({"run_id": run_id} if run_id else {}))
+        """The named tracks, or those that the settings and the class list in force lead to.
+
+        Never simply the newest: after a setting is switched back, those belong to the other one.
+        """
+        if run_id:
+            return self.named_run("track", run_id, recording_id)
+        detect_run = self.detect_run(recording_id)
+        run = detect_run and self._stored("track", recording_id, self._track_settings(
+            recording_id, detect_run["run_id"]), input_runs=[detect_run["run_id"]])
+        if run:
+            return run
+        others = self.store.rows("runs", stage="track", recording_id=recording_id)
+        if not others:
+            raise LookupError(f"{recording_id} has no stored tracks yet; run the clip first")
+        raise LookupError(
+            f"no stored tracks of {recording_id} were made with the current settings and class "
+            "list. Run the clip again, pass the --config it was run with, or name one with --run: "
+            + "; ".join(f"{r['run_id']} ({self.found_by(r)})" for r in others))
+
+    def detect_run(self, recording_id):
+        """The stored detection of the settings and the class list in force, or None."""
+        version = stored_classes(self.store, recording_id, self.class_file(recording_id))
+        if not version:
+            return None
+        settings, wanted = self._detect_plan(recording_id, version)
+        return self._stored("detect", recording_id, settings, prompts=_prompts(wanted))
+
+    def named_run(self, stage, run_id, recording_id=None):
+        """A run that the user named, or an error if it is not what the command needs."""
+        found = self.store.rows("runs", run_id=run_id, stage=stage,
+                                **({"recording_id": recording_id} if recording_id else {}))
+        if not found:
+            of = f" of {recording_id}" if recording_id else ""
+            raise LookupError(f"{run_id} is not a stored {stage} run{of}; `perceptra list` shows "
+                              "all runs")
+        return found[-1]
+
+    def found_by(self, track_run):
+        """The detectors behind some tracks, in words."""
+        used = self.store.one("runs", run_id=track_run["input_runs"][0])["settings"]
+        both = [used, *([used["specialist"]] if "specialist" in used else [])]
+        return " and ".join(str(m.get("weights", m["model"])) for m in both)
+
+    def dataset_check(self, version_id):
+        """The check a dataset was made with; if it was made with none, that of its tracks now."""
+        origin = self.outputs / "datasets" / version_id / "provenance.json"
+        runs = json.loads(origin.read_text())["runs"] if origin.is_file() else []
+        made_with = [r["run_id"] for r in runs if r["stage"] == "check"]
+        if made_with:
+            return made_with[0]
+        version = self.store.one("dataset_versions", dataset_version_id=version_id)
+        return self.check(version["recording_id"], version["track_run_id"])["run_id"]
+
+    def _stored(self, name, recording_id, settings, **more):
+        return stored_run(self.store, name, recording_id, settings=settings, **_model_of(settings),
+                          **more)
 
     def _stage(self, name, recording_id, work, settings, **more):
         log.info("%s: starting with %s", name, settings.get("weights", settings["model"]))
         run = run_stage(self.store, name, recording_id, work,
-                        model=settings.get("weights", settings["model"]),
-                        revision=settings.get("revision"), settings=settings,
-                        uses_gpu=name in GPU_STAGES, **more)
+                        settings=settings, **_model_of(settings), uses_gpu=name in GPU_STAGES, **more)
         vram = f", peak GPU memory {run['peak_vram_mb']:.0f} MiB" if run["peak_vram_mb"] else ""
         log.info("%s: %s, %.1f s%s", name, "reused earlier result" if run["from_cache"]
                  else "done", run["duration_s"], vram)

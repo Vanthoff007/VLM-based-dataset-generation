@@ -34,7 +34,8 @@ def tracked(tmp_path, store):
 
 def make(tracked, store, tmp_path):
     rec, work = tracked
-    version = export_dataset(rec, store, work, tmp_path / "out", val_fraction=0.2, min_side=1)
+    version = export_dataset(rec, store, work, tmp_path / "out", val_fraction=0.2, min_side=1,
+                             track_run_id="rt")
     return version, tmp_path / "out" / version
 
 
@@ -99,7 +100,7 @@ def add_check(store, rec, doubtful):
 def export(tracked, store, tmp_path, **more):
     rec, work = tracked
     version = export_dataset(rec, store, work, tmp_path / "out", val_fraction=0.2, min_side=1,
-                             **more)
+                             track_run_id="rt", **more)
     return version, tmp_path / "out" / version
 
 
@@ -139,5 +140,5 @@ def test_passed_only_needs_a_check_of_the_same_tracks(tracked, store, tmp_path):
 def test_trace_shows_why_a_label_was_doubted(tracked, store, tmp_path):
     add_check(store, tracked[0], doubtful={1})
     version, _ = export(tracked, store, tmp_path)
-    assert trace(store, version, 1)["quality"]["status"] == "passed"
-    assert trace(store, version, 2)["quality"]["reasons"][0]["check"] == "short"
+    assert trace(store, version, 1, "rc")["quality"]["status"] == "passed"
+    assert trace(store, version, 2, "rc")["quality"]["reasons"][0]["check"] == "short"

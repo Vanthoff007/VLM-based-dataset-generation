@@ -89,6 +89,15 @@ def made_by_person(store, recording_id, path):
     return content["approved"] or not known or known[0]["origin"] != "model"
 
 
+def stored_classes(store, recording_id, path):
+    """The stored version with the file's current content, or None. Stores nothing."""
+    if not Path(path).is_file():
+        return None
+    version_id = _version_id(recording_id, read_class_file(path))
+    known = store.rows("class_versions", class_version_id=version_id)
+    return known[0] if known else None
+
+
 def register_classes(store, recording_id, path, run_id=None):
     """Store the file's current content as a version, unless that version is known already."""
     content = read_class_file(path)
