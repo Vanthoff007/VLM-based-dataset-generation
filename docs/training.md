@@ -127,3 +127,41 @@ real straight-down clip that no training has seen (VisDrone-MOT validation, 46 f
 | AP50 of cars | at least 0.773 | 0.793 |
 
 One clip with 151 people is little, so a pass is a reason to train longer, not a proof.
+
+### Result: not passed, so the detector in use stays
+
+The trial ran on 2 January 2027 with the settings and the rule above, except for one thing decided before it
+began: the download stopped early, so it had 547 pictures of people instead of 1,084. They are spread over
+the same three clips, and each was shown twice as often. It took 28 minutes and 3.5 GB of GPU memory.
+
+| Real straight-down clip | Needed | In use | Trial | |
+|---|---|---|---|---|
+| People found, of 151 | more than 30% | 45 (29.8%) | **93 (61.6%)** | met |
+| Person boxes that are right | at least 9% | 9.1% (448 wrong) | 5.9% (1,483 wrong) | **not met** |
+| AP50 of cars | at least 0.773 | 0.793 | 0.802 | met |
+
+**The vehicles got worse elsewhere.** This alone would rule the new weights out:
+
+| Set | Class | Objects | In use: right / wrong | AP50 | Trial: right / wrong | AP50 |
+|---|---|---|---|---|---|---|
+| DRASHTI-HaOBB | car | 949 | 887 / 317 | 0.92 | 888 / 675 | 0.91 |
+| | truck | 291 | 224 / 246 | **0.59** | 145 / 211 | 0.26 |
+| | motorcycle | 1,402 | 1,056 / 286 | **0.69** | 502 / 90 | 0.33 |
+| | bus | 5 | 1 / 23 | 0.02 | 0 / 36 | 0.00 |
+| AirSim, top-down | car | 978 | 947 / 168 | 0.96 | 941 / 192 | 0.96 |
+| | truck | 317 | 283 / 240 | **0.82** | 266 / 223 | 0.72 |
+| | motorcycle | 364 | 135 / 245 | **0.26** | 60 / 49 | 0.13 |
+| | bus | 213 | 129 / 3 | 0.61 | 127 / 24 | 0.58 |
+| | person | 1,319 | 26 / 190 with LLMDet | 0.00 | **551 / 1,062** | 0.22 |
+
+On every picture we had of the two held-out clips (234), it found 1,250 of 5,376 people (23%), with 1,100
+wrong boxes. People there are only about 14 pixels long.
+
+**The real test clip cannot measure precision for people.** After scoring, we looked at the wrong person
+boxes. Many are on motorcycles, lamps and market goods. But in roughly a quarter of the 72 we looked at, a
+person is clearly visible and has no label. The clip labels only 6 different people in all its frames and
+does not mark any area as left out. So the 5.9% is too low, and so is the 9.1% from before. By how much is
+not known. The share of labelled people that are found is not affected. The rule was not changed afterwards.
+
+**What to change before another try:** a real straight-down clip in which every person is labelled, and more
+weight on motorcycles and trucks, which this training partly unlearned.

@@ -18,7 +18,9 @@ was trained on them.
 **A fourth set, one clip only.** The single straight-down clip of the
 [VisDrone-MOT](https://github.com/VisDrone/VisDrone-Dataset) validation set was used to check labels of people
 from above. Its licence terms are not clear, so treat it as non-commercial. Its tricycles are ignored, and its
-"pedestrian" and "people" both count as person. The scores are in
+"pedestrian" and "people" both count as person. **Many people in it have no label**, so a person found there
+may wrongly count as a mistake ([training.md](training.md#result-not-passed-so-the-detector-in-use-stays)).
+The scores are in
 [detectors.md](detectors.md#people-from-above-owlv2-for-the-other-classes-not-used).
 
 **Looked at and left out:**

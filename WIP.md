@@ -1,6 +1,6 @@
 # Work in progress
 
-**Updated on 1 January 2027.** Five improvements are being tested on the three AirSim clips. They all
+**Updated on 2 January 2027.** Five improvements are being tested on the three AirSim clips. They all
 show one street, so results are a first indication.
 
 | | Improvement | State |
@@ -23,7 +23,7 @@ and anything that gets worse is reported too.
 | 3 | Running the detector on every second frame | **Not used.** On real drone clips it found 32% of the cars instead of 49% |
 | 4 | OWLv2 beside the drone-photo detector, for people and vans from above | **Not used.** In the simulated clip it finds 691 of 1,319 people instead of 26. In a real straight-down clip it finds 7 of 151, and LLMDet 45 ([docs/detectors.md](docs/detectors.md#people-from-above-owlv2-for-the-other-classes-not-used)) |
 | 5 | Molmo3-4B instead of Qwen3.5-4B | **Not used.** It doubted 29 of 56 wrong labels instead of 43, and fits into 4 GB only with a workaround ([docs/quality.md](docs/quality.md#another-model-for-the-same-questions)) |
-| 6 | Training a small detector on more views and on people from above | **In progress:** a 30-minute trial for people from above, with its rule written down first ([docs/training.md](docs/training.md#people-from-above-a-trial-on-two-sets)) |
+| 6 | Training a small detector on more views and on people from above | **Trial done, not used.** It finds 93 of 151 people in the real clip instead of 45, but with many wrong boxes, and it loses motorcycles and trucks. The clip also lacks labels for many people ([docs/training.md](docs/training.md#result-not-passed-so-the-detector-in-use-stays)) |
 
 ## Search for new benchmark data
 
@@ -31,7 +31,8 @@ and anything that gets worse is reported too.
 an angle), DRASHTI-HaOBB (straight down) and the Udacity driving set (eye level). Licences, class names and
 scores are in [docs/benchmark.md](docs/benchmark.md). Only scores are published, never pictures or labels.
 
-**Still open:** a set from a walking phone, and one at an angle in which every object is labelled.
+**Still open:** a set from a walking phone, one at an angle in which every object is labelled, and a
+straight-down one in which every person is labelled.
 
 ## Out of reach for now: second AirSim recording
 
