@@ -236,3 +236,44 @@ python tools/open_images.py sources
 python tools/people_trial.py train eye-trial --plan configs/eye_level.yaml
 python tools/eye_level_trial.py limit eye-trial
 ```
+
+### Result: four of five conditions met, so LLMDet stays
+
+The trial ran on 2 January 2027 with the settings above. It took 28 minutes and 3.0 GB of GPU memory. On the 400
+held-out pictures the best score limit was 0.45.
+
+| Udacity, 180 frames | Needed | LLMDet, in use | Untrained | Trial | |
+|---|---|---|---|---|---|
+| Objects found | more than 53% | 52.9% | 59.6% | 59.3% | met |
+| Boxes that are right | at least 55% | 62.4% | 47.1% | 56.9% | met |
+| F1 | more than 0.526 | 0.573 | 0.526 | **0.581** | met |
+| AP50 of cars | at least 0.515 | 0.515 | 0.587 | **0.650** | met |
+| AP50 of people | at least 0.3511 | 0.3511 | **0.386** | 0.3507 | **not met** |
+| Detection, per frame | | 1.06 s | 0.82 s | 0.78 s | |
+
+**The miss is far too small to mean anything on its own:** both found 177 of the 464 people, and the trial had
+43 wrong boxes against 51. But the rule was fixed beforehand and was not changed, so the full training did not
+start. The AirSim clip gives a better reason to stop, because there the training clearly cost people:
+
+| AirSim, eye level, 250 frames | Objects | LLMDet, in use: right / wrong | AP50 | Untrained: right / wrong | AP50 | Trial: right / wrong | AP50 |
+|---|---|---|---|---|---|---|---|
+| person | 1,120 | 745 / 314 | 0.60 | 777 / 326 | 0.60 | 626 / 292 | 0.48 |
+| car | 1,141 | 765 / 21 | 0.67 | 850 / 25 | 0.74 | 818 / 54 | 0.71 |
+| truck | 469 | 88 / 34 | 0.16 | 277 / 194 | 0.48 | 227 / 31 | 0.45 |
+| bus | 364 | 148 / 0 | 0.41 | 195 / 16 | 0.53 | 243 / 16 | 0.66 |
+| motorcycle | 344 | 156 / 18 | 0.45 | 146 / 5 | 0.42 | 129 / 3 | 0.38 |
+| bicycle | 219 | 81 / 31 | 0.31 | 71 / 60 | 0.29 | 76 / 18 | 0.34 |
+| van | 207 | 0 / 75 | 0.00 | not looked for | | 0 / 28 | 0.00 |
+| all | 3,864 | 1,983 / 493 | | **2,316** / 626 | | 2,119 / **442** | |
+| Detection | | 233 s | | 104 s | | 102 s | |
+
+- **What the training did:** it made the detector more careful. It gives far fewer wrong cars and trucks than
+  the untrained model, and in both tests it finds fewer people.
+- **Vans are still not found.** The model now knows the class, but none of the 207 in AirSim was found. In
+  Udacity they are labelled as cars, so nothing can be said about them there.
+- **A possible reason for the people:** some of the training pictures do not have a box for every person,
+  mostly in groups, which teaches the model to leave people out. This has not been tested.
+
+**Before another try:** check how complete the boxes for people are in the chosen pictures, and leave them out
+of the loss where they are not. These two test sets have now been used for several decisions, so the next one
+also needs new labelled footage at walking height.

@@ -19,12 +19,12 @@ and anything that gets worse is reported too.
 | | Change | State |
 |---|---|---|
 | 1 | RF-DETR Large with public weights in angled clips | **Done, used by default.** Detection takes under 2 minutes instead of 18 for an AirSim clip, and is no worse overall on real clips ([docs/detectors.md](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips)) |
-| 2 | The same detector at eye level | **Not used.** It finds more but adds wrong labels on real footage |
+| 2 | The same detector at eye level, untrained | **Not used.** It finds more but adds wrong labels on real footage |
 | 3 | Running the detector on every second frame | **Not used.** On real drone clips it found 32% of the cars instead of 49% |
 | 4 | OWLv2 beside the drone-photo detector, for people and vans from above | **Not used.** In the simulated clip it finds 691 of 1,319 people instead of 26. In a real straight-down clip it finds 7 of 151, and LLMDet 45 ([docs/detectors.md](docs/detectors.md#people-from-above-owlv2-for-the-other-classes-not-used)) |
 | 5 | Molmo3-4B instead of Qwen3.5-4B | **Not used.** It doubted 29 of 56 wrong labels instead of 43, and fits into 4 GB only with a workaround ([docs/quality.md](docs/quality.md#another-model-for-the-same-questions)) |
 | 6 | Training a small detector on more views and on people from above | **Trial done, not used.** It finds 93 of 151 people in the real clip instead of 45, but with many wrong boxes, and it loses motorcycles and trucks. The clip also lacks labels for many people ([docs/training.md](docs/training.md#result-not-passed-so-the-detector-in-use-stays)) |
-| 7 | Training RF-DETR Large on street pictures, for eye level | **Trial prepared.** The rule for going on is fixed ([docs/training.md](docs/training.md#eye-level-a-trial-on-street-pictures)) |
+| 7 | Training RF-DETR Large on street pictures, for eye level | **Trial done, not used.** On real street video it is better than LLMDet overall and faster, but it just misses the condition for people, and in the simulated clip it finds fewer of them ([docs/training.md](docs/training.md#result-four-of-five-conditions-met-so-llmdet-stays)) |
 
 ## Search for new benchmark data
 
