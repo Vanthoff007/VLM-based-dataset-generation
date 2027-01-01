@@ -6,7 +6,7 @@ on real video.
 
 ## OWLv2 against LLMDet
 
-LLMDet is the detector in use. OWLv2 got the same clips, the same class lists and the same tiles.
+LLMDet is the main detector. OWLv2 got the same clips, the same class lists and the same tiles.
 
 A detector's scores mean different things for each model, so the score at which the tracker accepts a
 box was chosen for each detector and clip on the first 60% of the clip, by the mean F1 over the classes.
@@ -106,17 +106,53 @@ The eye-level mean also counts vans, which neither detector found.
   LLMDet with its own list reaches 0.33, and OWLv2 with seven classes 0.44.
 - **For the other two views it is no use.** The training photos all look straight down.
 
-**It is not the default,** although it wins top-down, because its weights are not part of this repository.
-After training it yourself, switch it on for top-down clips with your own settings file:
+### In the normal pipeline
+
+Once its weights are on your computer, `run` uses this detector for cars, trucks, buses and motorcycles in
+top-down clips. LLMDet finds every other class on the list, and is skipped if there is none. The other
+views always use LLMDet. Each label records which model made it (`model` in the COCO
+file).
+
+The normal pipeline on the whole top-down AirSim clip (250 frames, with tracking and the clip's own list of
+these four classes):
+
+| Class | Precision, LLMDet | with both | Recall, LLMDet | with both | AP50, LLMDet | with both |
+|---|---|---|---|---|---|---|
+| car | 0.77 | **0.85** | 0.74 | **0.97** | 0.65 | **0.96** |
+| truck | **0.93** | 0.54 | 0.41 | **0.89** | 0.40 | **0.82** |
+| bus | 0.34 | **0.98** | **0.66** | 0.61 | 0.26 | **0.61** |
+| motorcycle | 0.16 | **0.36** | **0.41** | 0.37 | 0.19 | **0.26** |
+| All seven classes of the clip | 0.48 | **0.70** | 0.31 | **0.41** | 0.22 | **0.38** |
+
+- **What got worse:** 240 truck labels are wrong, against 10 before, and a few more buses and motorcycles
+  are missed.
+- It takes 74 seconds and 0.2 GB of GPU memory, against 23 minutes and 2.2 GB. Lost identities fell from
+  7 to 2.
+- People, bicycles and vans are not on this clip's list, so they count as 0 both times.
+
+With a longer list of all seven road classes, the other three classes did not get worse in any way that
+matters. LLMDet finds hardly any of them from above, with or without the second detector:
+
+| Seven classes on the list, AP50 | car | truck | bus | motorcycle | person | bicycle | van | Mean | Precision / recall |
+|---|---|---|---|---|---|---|---|---|---|
+| LLMDet | 0.65 | 0.00 | 0.21 | 0.12 | 0.00 | 0.00 | 0.00 | 0.14 | 0.52 / 0.24 |
+| Both | 0.96 | 0.82 | 0.61 | 0.24 | 0.00 | 0.00 | 0.00 | **0.38** | **0.63 / 0.41** |
+
+Of 1,319 people, both found the same 26. Of 282 bicycles, LLMDet alone found 4 and both found none. Its
+79 wrong van labels are gone.
+
+**How far to trust this.** The detector was trained once, with settings fixed beforehand and without any
+AirSim picture, so its weights were not chosen by these scores. The decision to use it top-down was. All of
+it is one simulated street.
+
+**To get the weights,** [train the detector yourself](training.md#training-on-real-drone-photos), which
+takes about an hour. They are not published. Training writes them to `outputs/models/songdo` (127 MB), where
+the pipeline looks for them. If they are not there, LLMDet finds every class and a message says so.
+
+**To switch it off,** put this in your own settings file:
 
 ```yaml
 detect:
-  by_view:
-    top-down:
-      model: rfdetr
-      weights: outputs/models/songdo
-      revision: null
-      score: 0.05
+  specialist:
+    views: []
 ```
-
-The tracker's present limits suit it, so they need no change.

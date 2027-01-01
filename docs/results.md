@@ -130,7 +130,9 @@ far more cars and names trucks wrongly.
 
 A small detector trained on real drone photos is a clear win from straight above: mean AP50 0.83 against
 0.57, and 0.98 against 0.60 for cars. It knows only cars, trucks, buses and motorcycles, and is worse in
-the other two views. All numbers are in [detectors.md](detectors.md).
+the other two views. Once you have trained it, the pipeline uses it for those four classes in top-down
+clips. On the whole clip, precision and recall over all classes rise from 0.48 and 0.31 to 0.70 and 0.41.
+Only 54% of its truck labels are right. All numbers are in [detectors.md](detectors.md#in-the-normal-pipeline).
 
 ## Training on the labels
 

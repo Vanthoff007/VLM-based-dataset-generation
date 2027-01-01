@@ -71,12 +71,14 @@ simulated video, cars come out best and several classes are often wrong or misse
 
 | Default labels, simulated video | Eye level | High angle | Top-down |
 |---|---|---|---|
-| Labels that are right (precision) | 78% | 72% | 48% |
-| Objects that are found (recall) | 53% | 70% | 31% |
-| AP50 for cars | 0.69 | 0.96 | 0.65 |
-| Mean AP50 over all seven road classes | 0.36 | 0.40 | 0.22 |
+| Labels that are right (precision) | 78% | 72% | 70% |
+| Objects that are found (recall) | 53% | 70% | 41% |
+| AP50 for cars | 0.69 | 0.96 | 0.96 |
+| Mean AP50 over all seven road classes | 0.36 | 0.40 | 0.38 |
 
-Scored on three AirSim clips of 250 frames each, all showing the same street.
+Scored on three AirSim clips of 250 frames each, all showing the same street. The top-down column needs a
+small detector that you [train yourself](docs/training.md#training-on-real-drone-photos) in about an hour.
+Without it, the four numbers are 48%, 31%, 0.65 and 0.22.
 
 **What we learned**
 
@@ -158,7 +160,8 @@ PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, u
 
 1. **Propose.** Qwen3.5-4B looks at the clip and writes a class list that you can edit.
 2. **Detect.** LLMDet finds those classes: on the full frame at eye level, and on overlapping tiles plus
-   the full frame for views from above, where objects are small.
+   the full frame for views from above, where objects are small. In top-down clips, a detector trained on
+   real drone photos finds the cars, trucks, buses and motorcycles, if you have trained it.
 3. **Track.** BoT-SORT gives each object one identity and corrects for camera motion.
 4. **Check.** Fixed rules mark each label as passed or doubtful, without changing it.
 5. **Review.** A person can correct the doubtful labels in CVAT. This was tested with files only, not
@@ -177,7 +180,7 @@ commands, which have only been tested with made-up models.
 |---|---|---|
 | Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
 | Propose | A vision-language model suggests classes and writes them to a YAML file. At eye level it looks at full frames and zoomed-in tiles; in the other views it looks at four full frames, because longer lists did not help there. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
-| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above | `detect.py`, `tiling.py`, `models/llmdet.py` |
+| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above. In top-down clips your own trained detector takes over [the classes it knows](docs/detectors.md#in-the-normal-pipeline). | `detect.py`, `tiling.py`, `specialist.py`, `models/llmdet.py`, `models/rfdetr.py` |
 | Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
 | Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
 | Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
@@ -270,9 +273,18 @@ Mean AP50 on the last 30% of each clip, over the classes listed for that clip:
 | OWLv2 | 0.24 | **0.87** | 0.45 | 1 to 6 min | 0.7 GB |
 | RF-DETR Small, trained on real drone photos | 0.05 | 0.47 | **0.83** | 1 min or less | 0.2 GB |
 
-RF-DETR is a clear win from straight above, with 0.98 for cars against 0.60. It knows only cars, trucks,
-buses and motorcycles, and its weights are not in this repository, so LLMDet stays the default. Details:
-[docs/detectors.md](docs/detectors.md).
+RF-DETR is a clear win from straight above, with 0.98 for cars against 0.60, but it knows only cars, trucks,
+buses and motorcycles. So in top-down clips it now finds those four and LLMDet the rest. In the whole
+pipeline, over the full clip, that gives:
+
+| Top-down, normal pipeline | Precision / recall | Car AP50 | Truck AP50 | Bus AP50 | Motorcycle AP50 | Time |
+|---|---|---|---|---|---|---|
+| LLMDet alone | 0.48 / 0.31 | 0.65 | 0.40 | 0.26 | 0.19 | 23 min |
+| With the drone-photo detector | **0.70 / 0.41** | **0.96** | **0.82** | **0.61** | **0.26** | 1 min |
+
+Trucks are found far more often, but only 54% of the truck labels are right, against 93%. The weights are not
+in this repository: you train them yourself, and until then LLMDet does it all. Details:
+[docs/detectors.md](docs/detectors.md#in-the-normal-pipeline).
 
 ### 3. Can a vision-language model find the wrong labels?
 
@@ -317,7 +329,8 @@ AP50 on the three simulated clips, over all frames:
 |---|---|---|---|---|---|---|---|
 | Eye level | 0.69 | 0.29 | 0.46 | 0.60 | 0.46 | 0 | 0 |
 | High angle | 0.96 | 0.68 | 0.55 | 0.60 | 0 | 0 | 0 |
-| Top-down | 0.65 | 0.40 | 0.26 | 0 | 0.19 | 0 | 0 |
+| Top-down, with your own trained detector | 0.96 | 0.82 | 0.61 | 0 | 0.26 | 0 | 0 |
+| Top-down, without it | 0.65 | 0.40 | 0.26 | 0 | 0.19 | 0 | 0 |
 
 A 0 often means that the class was not on the clip's list, so it could not be found.
 
@@ -331,8 +344,9 @@ All numbers are in [docs/results.md](docs/results.md).
 
 ### Known limits
 
-- From straight above, the default detector misses a third of the cars. A detector you train on real drone
-  photos did much better in the simulator ([docs/detectors.md](docs/detectors.md)).
+- From straight above, LLMDet misses a quarter of the cars. The better detector for that view has to be
+  trained first, and about half of its truck labels are wrong
+  ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)).
 - Exported datasets contain boxes only. Masks can be stored but are not exported yet.
 - Two boxes of different classes that overlap almost completely are reduced to the better one
   before anything is stored, so the checks never see the strongest disagreements.

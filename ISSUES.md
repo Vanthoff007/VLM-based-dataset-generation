@@ -26,9 +26,11 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   precision for bus rises from 0.34 to 1.00 and for car from 0.77 to 0.93. It is off by default.
 - **Tried:** OWLv2 instead of LLMDet. From above it finds far more cars, but names trucks wrongly more
   often ([docs/detectors.md](docs/detectors.md)).
-- **Solved top-down for AirSim, if you train it yourself:** a detector trained on real drone photos finds
-  93% of the trucks and 98% of the cars, but only 42% of its truck labels are right. It is worse at the
-  high angle.
+- **Better top-down on AirSim, if you train the detector yourself:** the pipeline then uses a detector trained
+  on real drone photos there. Bus precision rises from 0.34 to 0.98, and 89% of the trucks are found
+  instead of 41%. But 240 of its 523 truck labels are wrong
+  ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)). It is worse at the high angle, where it
+  is not used.
 - **Next step:** try it on the real drone clip, and add training photos from a high angle.
 
 ## 3. No real frames are labelled by hand

@@ -7,7 +7,7 @@ show one street, so results are a first indication.
 |---|---|---|
 | 1 | Class check on each tracked object | **Done.** Helps, off by default ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
 | 2 | Finding more classes, from zoomed-in tiles | **Done.** Helps at eye level and is used there. The older finder is used for views from above, where longer lists made labels worse or did not help ([docs/results.md](docs/results.md#longer-class-lists)) |
-| 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | **OWLv2 done:** no clear win, so LLMDet stays. **RF-DETR done:** trained on real drone photos, it is a clear win top-down and worse elsewhere. It knows four classes. Not the default, because its weights are not published ([docs/detectors.md](docs/detectors.md)) |
+| 3 | A better detector for views from above: OWLv2, then a fine-tuned RF-DETR | **OWLv2 done:** no clear win, so LLMDet stays. **RF-DETR done:** trained on real drone photos, it is a clear win top-down and worse elsewhere. It knows four classes. The pipeline uses it for those in top-down clips once you have trained it ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)) |
 | 4 | Training a small detector on our labels and on exact ones | **Done.** Our labels work, exact ones are clearly better. Same street only ([docs/training.md](docs/training.md)) |
 | 5 | Leaving out near-identical frames | **Done.** Off by default: training on fewer frames was a little worse |
 
