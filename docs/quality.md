@@ -93,6 +93,27 @@ could not be read, because the model explained itself instead of giving the aske
 started for it (`reply_start`), and all 384 answers can be read. The first run doubted 6 of 14 wrong
 labels and 1 of 35 right ones, and left 14 tracks unclear. Nothing else was changed after seeing scores.
 
+### Another model for the same questions
+
+[Molmo3-4B](https://huggingface.co/allenai/Molmo3-4B) (Apache 2.0) was tried instead of Qwen3.5-4B on
+1 January 2027, with the same questions, pictures and limits. **It is not used.**
+
+| | Qwen3.5-4B | Molmo3-4B |
+|---|---|---|
+| Wrong labels doubted, of 56 | **43** | 29 |
+| Right labels doubted, of 72 | 3 | **2** |
+| Precision / recall without doubtful labels, eye level | **0.83** / 0.48 | 0.80 / 0.48 |
+| ... high angle | 0.81 / **0.69** | 0.81 / 0.68 |
+| ... top-down | **0.63 / 0.31** | 0.57 / 0.29 |
+| Time for the three clips | **399 s** | 732 s |
+| Classes proposed, of 7 (eye / high / top) | **5** / 4 / 4 | 4 / 4 / 4 |
+| Classes confirmed from the road list and tiles | 7 / 7 / 7 | 7 / 7 / not run |
+| Most GPU memory | **3.3 GB** | 3.7 GB |
+
+In 4-bit it does not fit into 4 GB by itself: loading ran out of memory, because its table of words
+(744 MB) is not shrunk. It ran only after a change that keeps this table in normal memory. That change is
+not part of Perceptra. It was not tried on the real footage, because it was already behind here.
+
 ## Judged by eye on a real drone clip
 
 An AI assistant, not a person, looked at 130 tracks of the top-down junction clip and called each

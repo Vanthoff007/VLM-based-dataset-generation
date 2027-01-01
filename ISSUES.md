@@ -15,6 +15,9 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   finder is used for high-angle and top-down clips, and classes stay missing.
 - **The older finder is unsteady:** showing it pictures of 512 instead of 448 pixels replaced
   "motorcycle" with "pedestrian" in the top-down list.
+- **Adding "person" by hand is not enough from above:** in a real straight-down clip LLMDet found 45 of 151
+  people, with 448 wrong labels. OWLv2 helped in the simulated clip but not in the real one
+  ([docs/detectors.md](docs/detectors.md#people-from-above-owlv2-for-the-other-classes-not-used)).
 - **Next step:** training photos from above that also show people and bicycles. Until then, edit the list by hand and keep it short.
 
 ## 2. Wrong bus and truck labels from above
@@ -94,6 +97,14 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
 - **Evidence:** the old proposer needed 3.4 to 3.5 GB, so nothing else can use the GPU at that time.
   It is still used for views from above.
 - **Next step:** none. The class check needs 3.3 GB.
+
+## 11. `eval` may score another run than you expect
+
+- **Evidence:** it always scores the newest stored tracks of a clip. If you change a setting, run, change it
+  back and run again, the first result is reused, but the newest stored one still belongs to the other
+  setting. This happened in one of our own tests. All numbers published from that store were checked again by
+  run number, and they are right.
+- **Next step:** let `eval` take a run number, and print which run it scored.
 
 Limits that are known and accepted for now are in the
 [README](README.md#known-limits).

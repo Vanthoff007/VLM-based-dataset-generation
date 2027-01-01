@@ -148,3 +148,44 @@ def test_boxes_in_different_frames_are_not_merged():
 
 def test_numbers_from_numpy_are_accepted():
     assert len(merge_rows([row("van", np.float32(0), 0.5)], [])) == 1
+
+
+BESIDE = {"model": "owlv2", "weights": "someone/owl", "revision": "r1", "half_precision": True,
+          "score": 0.1, "track": {"high": 0.2, "new_track": 0.2}}
+
+
+class Owl(General):
+    def __init__(self, settings):
+        LOADED.append(("owl", settings["weights"], settings["revision"], settings["score"]))
+
+    def detect(self, images, prompts):
+        seen = [Box(10, 10, 30, 30, 0.9, "car"), Box(60, 60, 80, 90, 0.25, "person")]
+        return [[box for box in seen if box.label in prompts] for _ in images]
+
+
+def test_another_general_model_can_take_the_classes_the_specialist_leaves(both, tmp_path):
+    folder = trained(both.outputs)
+    both.cfg["detect"]["specialist"]["beside"] = BESIDE
+    both._detectors["owlv2"] = Owl
+    found, track = labels(both, run(both, tmp_path, ["car", "person"]))
+    assert LOADED == [("owl", "someone/owl", "r1", 0.1), ("own", str(folder), "k1", 0.05)]
+    assert {(a["class_name"], a["model"]) for a in found} == {
+        ("car", str(folder)), ("person", "someone/owl")}  # 0.25 is enough for this model
+    usual = both.cfg["track"]
+    assert track["settings"]["new_track"] == 0.2
+    assert track["settings"]["by_class"] == {
+        "car": {"high": usual["high"], "new_track": usual["new_track"]}}
+
+
+def test_the_other_general_model_is_not_used_without_the_specialist(both, tmp_path):
+    both.cfg["detect"]["specialist"]["beside"] = BESIDE
+    _, track = labels(both, run(both, tmp_path, ["car", "person"]))
+    assert LOADED == ["general"] and "by_class" not in track["settings"]
+
+
+def test_the_other_general_model_is_not_loaded_when_no_class_is_left(both, tmp_path):
+    folder = trained(both.outputs)
+    both.cfg["detect"]["specialist"]["beside"] = BESIDE
+    _, track = labels(both, run(both, tmp_path, ["car"]))
+    assert LOADED == [("own", str(folder), "k1", 0.05)]
+    assert track["settings"]["new_track"] == both.cfg["track"]["new_track"]

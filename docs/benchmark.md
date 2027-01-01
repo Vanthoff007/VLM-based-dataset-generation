@@ -15,6 +15,12 @@ frames, the class names and every setting were fixed first, and nothing was tune
 Only scores are published here. **No picture or label of these sets is in this repository**, and no model
 was trained on them.
 
+**A fourth set, one clip only.** The single straight-down clip of the
+[VisDrone-MOT](https://github.com/VisDrone/VisDrone-Dataset) validation set was used to check labels of people
+from above. Its licence terms are not clear, so treat it as non-commercial. Its tricycles are ignored, and its
+"pedestrian" and "people" both count as person. The scores are in
+[detectors.md](detectors.md#people-from-above-owlv2-for-the-other-classes-not-used).
+
 **Looked at and left out:**
 
 - **PandaSet** (eye level): the official download needs a sign-up, and the licence of the copies elsewhere

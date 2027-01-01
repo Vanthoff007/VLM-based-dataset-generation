@@ -187,21 +187,28 @@ class Pipeline:
         return kept, {**stats, "detections": len(kept),
                       "by_model": dict(Counter(r["model"] for r in kept))}
 
-    def _common_limits(self, recording_id, detect_run_id):
-        """The tracker's score limits for the classes that the common detector found, if any."""
-        common = for_view(self.cfg["detect"], self._view(recording_id))["common"]
+    def _limits(self, recording_id, detect_run_id, usual):
+        """Changes to the tracker's score limits: each detector's scores mean something else."""
+        cfg = for_view(self.cfg["detect"], self._view(recording_id))
+        common, beside = cfg["common"], cfg["specialist"].get("beside") or {}
         used = self.store.one("runs", run_id=detect_run_id)["settings"]
         if used.get("weights") == common["weights"]:
             return common["track"]
-        own = used.get("specialist", {})
-        if own.get("weights") != common["weights"]:
+        if "specialist" not in used:
             return {}
-        return {"by_class": {name: common["track"] for name in own["classes"]}}
+        own = used["specialist"]
+        if own["weights"] == common["weights"]:
+            return {"by_class": {name: common["track"] for name in own["classes"]}}
+        if beside and used["weights"] == beside["weights"]:
+            kept = {k: usual[k] for k in beside["track"]}
+            return {**beside["track"], "by_class": {name: kept for name in own["classes"]}}
+        return {}
 
     def track(self, recording_id, detect_run_id):
         frames = self.store.frames(recording_id, sampled_only=True)
-        settings = {**for_view(self.cfg["track"], self._view(recording_id)),
-                    **self._common_limits(recording_id, detect_run_id), "logic_version": TRACK_LOGIC}
+        usual = for_view(self.cfg["track"], self._view(recording_id))
+        settings = {**usual, **self._limits(recording_id, detect_run_id, usual),
+                    "logic_version": TRACK_LOGIC}
 
         def work(run_id):
             found = self.store.annotations(detect_run_id)

@@ -75,6 +75,7 @@ detect:
     weights: models/songdo   # below the outputs folder; without it the model above does it all
     half_precision: true
     score: 0.05
+    beside: null         # another general model for the other classes, docs/detectors.md; null: the model above
   common:                # a small, fast detector with public weights for the classes it knows
     views: [high-angle]  # only in these views; [] leaves every class to the model above
     model: rfdetr        # Apache 2.0, code and weights

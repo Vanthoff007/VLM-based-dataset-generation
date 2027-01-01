@@ -74,13 +74,15 @@ def share_classes(own, classes, mode):
     """What the detect settings become when `own` takes its classes over.
 
     The general model is not run when it has nothing left to find, or only names in `not_alone`.
+    `own` may name another general model for what is left, in `beside`.
     """
     left = [c["name"] for c in classes if c["name"] not in own["classes"]]
     skipped = own.get("not_alone", [])
-    own = {k: v for k, v in own.items() if k != "not_alone"}
+    beside = {k: v for k, v in (own.get("beside") or {}).items() if k != "track"}
+    own = {k: v for k, v in own.items() if k not in ("not_alone", "beside")}
     if set(left) - set(skipped):
         rest_mode = own.pop("rest_mode", mode)
-        return {"specialist": own, "mode": rest_mode}
+        return {**beside, "specialist": own, "mode": rest_mode}
     if left:
         log.warning("detect: not looking for %s, which alone is not worth a run of the general "
                     "model; detect.common.not_alone: [] in the settings changes that",

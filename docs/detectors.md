@@ -140,6 +140,46 @@ matters. LLMDet finds hardly any of them from above, with or without the second 
 Of 1,319 people, both found the same 26. Of 282 bicycles, LLMDet alone found 4 and both found none. Its
 79 wrong van labels are gone.
 
+### People from above: OWLv2 for the other classes, not used
+
+LLMDet finds almost nobody in the top-down AirSim clip, so OWLv2 was tried there instead, for the classes
+that the drone-photo detector does not know. Its scores are lower, so its boxes need only 0.2 to start a
+track. That limit was chosen on the AirSim clip. Both rows use the seven-class list:
+
+| Top-down AirSim clip, right / wrong labels | person | van | bicycle | car | truck | bus | motorcycle | Precision / recall | Time |
+|---|---|---|---|---|---|---|---|---|---|
+| With LLMDet | 26 / 190 | 0 / 0 | 0 / 117 | 947 / 166 | 283 / 240 | 129 / 3 | 115 / 175 | 0.63 / 0.41 | 1,485 s |
+| With OWLv2 | **691** / 245 | **53** / 32 | 18 / 413 | 947 / 165 | 283 / 235 | 129 / 3 | 127 / 218 | 0.63 / **0.62** | **502 s** |
+
+There are 1,319 people, 181 vans and 282 bicycles in it. **On real footage it did not hold.** One clip of the
+VisDrone-MOT validation set looks straight down and has labelled people. Every fourth frame was used, 46 in all,
+with everything fixed before scoring:
+
+| Real straight-down clip, right / wrong labels | person | van | bicycle | car | truck | bus | motorcycle | Precision / recall | Time |
+|---|---|---|---|---|---|---|---|---|---|
+| With LLMDet | **45** / 448 | 10 / 31 | 0 / 22 | 744 / 155 | 20 / 206 | 16 / 2 | 129 / 407 | **0.43 / 0.62** | 322 s |
+| With OWLv2 | 7 / 248 | **19** / 5 | 0 / 598 | 744 / 154 | 20 / 206 | 16 / 2 | 139 / 430 | 0.37 / 0.61 | **115 s** |
+
+It has 151 people, 136 vans, 907 cars, 20 trucks, 66 buses, 265 motorcycles and no bicycle. OWLv2 found 5% of
+the people, LLMDet 30%, and most "person" labels of both are wrong. In the 60 straight-down DRASHTI pictures, which have no labels for people, 40
+of its 277 "person" boxes were looked at: roughly 17 were on pedestrians, about as many on motorcycle
+riders, and the rest on shadows or things. It found 11 of the 38 vans there, with 117 wrong van labels.
+
+So LLMDet stays. **Neither model labels people from above well enough to use without checking.** To try OWLv2
+on your own clips:
+
+```yaml
+detect:
+  specialist:
+    beside:
+      model: owlv2
+      weights: google/owlv2-base-patch16-ensemble
+      revision: cfd3195ba4ea9592eec887ded089f4c08eff231d
+      half_precision: true
+      score: 0.1
+      track: {high: 0.2, new_track: 0.2}  # the tracker's limits for the boxes of this model
+```
+
 **How far to trust this.** The detector was trained once, with settings fixed beforehand and without any
 AirSim picture, so its weights were not chosen by these scores. The decision to use it top-down was. All of
 it is one simulated street.
