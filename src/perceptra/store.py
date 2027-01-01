@@ -43,7 +43,7 @@ SCHEMAS = {
     "annotations": {
         "annotation_id": S, "frame_id": S, "recording_id": S, "run_id": S, "kind": S,
         "parent_id": S, "class_name": S, "score": F, "x1": F, "y1": F, "x2": F, "y2": F,
-        "track_id": I, "pass_name": S, "mask": S,
+        "track_id": I, "pass_name": S, "mask": S, "model": S,
     },
     "quality_checks": {
         "check_id": S, "annotation_id": S, "recording_id": S, "run_id": S, "status": S,
@@ -100,13 +100,17 @@ class Store:
     def query(self, sql, params=()):
         """Run SQL in which every table that has data is available by name."""
         with duckdb.connect() as db:
+            kinds = {S: "VARCHAR", F: "DOUBLE", I: "BIGINT", B: "BOOLEAN"}
             for table, columns in SCHEMAS.items():
+                cols = ", ".join(f"{c} {kinds[t]}" for c, t in columns.items())
                 if any((self.root / table).glob("*.parquet")):
                     glob = str(self.root / table / "*.parquet").replace("'", "''")
-                    db.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet('{glob}')")
+                    # The empty table adds columns that files of an older version lack.
+                    db.execute(f"CREATE TABLE new_{table} ({cols}, created_at VARCHAR)")
+                    db.execute(
+                        f"CREATE VIEW {table} AS SELECT * FROM read_parquet('{glob}', "
+                        f"union_by_name = true) UNION ALL BY NAME SELECT * FROM new_{table}")
                 else:
-                    kinds = {S: "VARCHAR", F: "DOUBLE", I: "BIGINT", B: "BOOLEAN"}
-                    cols = ", ".join(f"{c} {kinds[t]}" for c, t in columns.items())
                     db.execute(f"CREATE TABLE {table} ({cols}, created_at VARCHAR)")
             cursor = db.execute(sql, list(params))
             names = [d[0] for d in cursor.description]

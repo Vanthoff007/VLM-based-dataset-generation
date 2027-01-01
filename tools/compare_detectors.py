@@ -103,7 +103,8 @@ def compare(pipe, recording_id, other, mapping_path):
                               pipe.cfg["train"]["gap_share"])
     tracker = for_view(pipe.cfg["track"], view)
     result = {"recording_id": recording_id, "view": view, "detectors": {}}
-    second = detections(pipe, recording_id, {**used["settings"], **other, "score": LOWEST}, classes)
+    plain = {k: v for k, v in used["settings"].items() if k != "specialist"}
+    second = detections(pipe, recording_id, {**plain, **other, "score": LOWEST}, classes)
     for run in (used, second):
         settings = run["settings"]
         limits = [n for n in LIMITS if n >= settings["score"]]

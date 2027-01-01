@@ -34,6 +34,7 @@ from perceptra.quality import CHECK_LOGIC, check_recording
 from perceptra.review import export_review, import_review
 from perceptra.runs import run_stage
 from perceptra.second import compare, mask_recording
+from perceptra.specialist import merge_rows, usable_specialist
 from perceptra.store import Store
 from perceptra.thin import THIN_LOGIC, choose_frames
 from perceptra.track import TRACK_LOGIC, track_recording
@@ -146,18 +147,39 @@ class Pipeline:
     def detect(self, recording_id, class_version):
         view = self._view(recording_id)
         cfg = for_view(self.cfg["detect"], view)
-        settings = {k: v for k, v in cfg.items() if k != "mode_by_view"}
+        settings = {k: v for k, v in cfg.items() if k not in ("mode_by_view", "specialist")}
         settings |= {"mode": cfg["mode_by_view"][view],
                      "class_version_id": class_version["class_version_id"]}
         frames = self.store.frames(recording_id, sampled_only=True)
         classes = class_version["classes"]
+        own = usable_specialist(cfg["specialist"], view, classes, self.outputs)
+        if own and len(own["classes"]) == len(classes):
+            settings |= {k: v for k, v in own.items() if k != "classes"}  # no class is left over
+        elif own:
+            settings |= {"specialist": own}
+
+        def find(used, wanted, run_id):
+            with self._model(self._detectors, used) as model:
+                return detect_recording(model, frames, self.read, wanted, used, run_id)
 
         def work(run_id):
-            with self._model(self._detectors, settings) as model:
-                return detect_recording(model, frames, self.read, classes, settings, run_id)
+            if "specialist" not in settings:
+                return find(settings, classes, run_id)
+            return self._detect_with_both(find, settings, classes, run_id)
 
         return self._stage("detect", recording_id, work, settings,
                            prompts=[c.get("prompt", c["name"]) for c in classes])
+
+    @staticmethod
+    def _detect_with_both(find, settings, classes, run_id):
+        """The general model still looks for every class, so that a car is not called a van only
+        because it was not asked for cars. Then the specialist's classes replace its own."""
+        own = settings["specialist"]
+        general, stats = find(settings, classes, run_id)
+        special, _ = find({**settings, **own}, [{"name": n} for n in own["classes"]], run_id)
+        kept = merge_rows([r for r in general if r["class_name"] not in own["classes"]], special)
+        return kept, {**stats, "detections": len(kept),
+                      "by_model": dict(Counter(r["model"] for r in kept))}
 
     def track(self, recording_id, detect_run_id):
         frames = self.store.frames(recording_id, sampled_only=True)
@@ -249,7 +271,9 @@ class Pipeline:
 
         second = self._stage("second_detect", recording_id, detect, settings,
                              prompts=[c.get("prompt", c["name"]) for c in classes])
-        independent = FAMILY.get(cfg["model"]) != FAMILY.get(detect_run["settings"]["model"])
+        first = detect_run["settings"]
+        independent = FAMILY.get(cfg["model"]) not in {
+            FAMILY.get(m["model"]) for m in (first, first.get("specialist", first))}
 
         def work(run_id):
             rows, stats = compare(self.store.annotations(track_run["run_id"]),

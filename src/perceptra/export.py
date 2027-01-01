@@ -62,6 +62,7 @@ def _write_split(folder, split, frames, labels_of, categories, work, version_id,
                 "bbox": [round(v, 3) for v in box], "area": round(bw * bh, 3), "iscrowd": 0,
                 "segmentation": [], "score": a["score"], "track_id": a["track_id"],
                 "annotation_id": a["annotation_id"], "run_id": a["run_id"],
+                "model": a["model"],
             })
             lines.append(f"{cls} {(x + bw / 2) / w:.6f} {(y + bh / 2) / h:.6f} "
                          f"{bw / w:.6f} {bh / h:.6f}")

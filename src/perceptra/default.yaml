@@ -69,6 +69,12 @@ detect:
     high-angle: tiled
     top-down: tiled
     unknown: tiled
+  specialist:            # a detector of your own that takes over the classes it was trained on
+    views: [top-down]    # only in these views; [] leaves every class to the model above
+    model: rfdetr
+    weights: models/songdo   # below the outputs folder; without it the model above does it all
+    half_precision: true
+    score: 0.05
   by_view:               # other values of the settings above for one view, such as
     eye-level: null      # {model: owlv2, weights: ..., revision: ..., score: ...}
     high-angle: null

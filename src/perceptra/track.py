@@ -91,6 +91,7 @@ def track_recording(frames, detections, read, settings, run_id):
             "kind": "track",
             **{k: d[k] for k in ("frame_id", "recording_id", "class_name", "score", "track_id",
                                  "pass_name", "x1", "y1", "x2", "y2")},
+            "model": d.get("model"),
         }
         for d in kept
     ]

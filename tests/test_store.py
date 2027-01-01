@@ -1,6 +1,6 @@
 import pytest
 
-from perceptra.store import Store
+from perceptra.store import SCHEMAS, Store
 
 
 def run_row(**over):
@@ -60,3 +60,14 @@ def test_quality_checks_of_an_unfinished_run_are_invisible(store):
     assert store.checks("r1") == {}
     store.append("runs", [run_row()])
     assert store.checks("r1")["a1"]["reasons"] == [{"check": "short", "detail": "2 labels"}]
+
+
+def test_records_written_before_a_column_existed_stay_readable(store, monkeypatch):
+    label = {"annotation_id": "a1", "frame_id": "f", "recording_id": "rec", "run_id": "r1"}
+    now = dict(SCHEMAS["annotations"])
+    monkeypatch.setitem(SCHEMAS, "annotations", {k: v for k, v in now.items() if k != "model"})
+    store.append("annotations", [label])
+    monkeypatch.setitem(SCHEMAS, "annotations", now)
+    assert store.rows("annotations")[0]["model"] is None
+    store.append("annotations", [{**label, "annotation_id": "a2", "model": "m"}])
+    assert [a["model"] for a in store.rows("annotations")] == [None, "m"]

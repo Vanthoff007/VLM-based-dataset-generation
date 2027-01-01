@@ -244,8 +244,8 @@ def relabelled(labels, suggested, same_iou):
 def relabel_rows(labels, suggested, same_iou, run_id):
     """New annotation records that name the label they stand in for."""
     keep = ("frame_id", "recording_id", "class_name", "score", "track_id", "pass_name",
-            "x1", "y1", "x2", "y2")
-    rows = [{**{k: a[k] for k in keep}, "annotation_id": new_id("rel"), "run_id": run_id,
+            "model", "x1", "y1", "x2", "y2")
+    rows = [{**{k: a.get(k) for k in keep}, "annotation_id": new_id("rel"), "run_id": run_id,
              "kind": "relabelled", "parent_id": a["annotation_id"]}
             for a in relabelled(labels, suggested, same_iou)]
     return rows, {"relabelled": len(rows)}

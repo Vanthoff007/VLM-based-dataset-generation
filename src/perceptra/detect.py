@@ -43,6 +43,7 @@ def detect_recording(detector, frames, read, classes, settings, run_id):
                 "annotation_id": new_id("det"), "frame_id": frame["frame_id"],
                 "recording_id": frame["recording_id"], "run_id": run_id, "kind": "detection",
                 "class_name": name_of[box.label], "score": box.score, "pass_name": box.pass_name,
+                "model": settings.get("weights", settings["model"]),
                 "x1": box.x1, "y1": box.y1, "x2": box.x2, "y2": box.y2,
             })
     return rows, {"frames": len(frames), "passes_per_frame": len(tiles) + 1,
