@@ -165,3 +165,74 @@ not known. The share of labelled people that are found is not affected. The rule
 
 **What to change before another try:** a real straight-down clip in which every person is labelled, and more
 weight on motorcycles and trucks, which this training partly unlearned.
+
+### Exploratory: the trial weights for people only
+
+**This question came up after the results above were known, so it is a hint and not a test.** The losses on
+motorcycles and trucks matter only if the new weights replace the old ones. Here the detector in use keeps the
+vehicles, and the trial weights look for people in place of LLMDet. Nothing was trained. The vehicle scores
+stay exactly the same, as expected.
+
+| People | Objects | LLMDet, in use: right / wrong | Precision / recall | Trial weights: right / wrong | Precision / recall |
+|---|---|---|---|---|---|
+| Real test clip (VisDrone) | 151 | 45 / 448 | **0.09** / 0.30 | 93 / 1,489 | 0.06 / **0.62** |
+| Held-out clip 0007, 75 pictures | 1,104 | 157 / 248 | 0.39 / 0.14 | 267 / 291 | **0.48 / 0.24** |
+| Held-out clip 0008, 43 pictures | 1,597 | 393 / 357 | **0.52** / 0.25 | 461 / 508 | 0.48 / **0.29** |
+| AirSim, top-down | 1,319 | 26 / 190 | 0.12 / 0.02 | 551 / 1,062 | **0.34 / 0.42** |
+
+- **Time:** on the 46 frames of the real clip, detection with LLMDet takes 322 s. The pass with the trial
+  weights takes 23 s. LLMDet is still needed if vans or bicycles are on the list.
+- **The held-out clips favour the trial weights,** which were trained on other clips of the same set. They were
+  scored on every second picture, one by one, without tracking.
+- **Wrong boxes in the real clip, looked at blind:** 30 from each set-up, mixed, without knowing which was
+  which. In each, 8 of the 30 show a person without a label. Another 8 (LLMDet) and 6 (trial weights) show
+  riders on two-wheelers, 3 in each are unclear, and the rest show no person. So the missing labels
+  do not favour either of them, and the trial weights do make many more mistakes there.
+
+**It is not offered as a setting.** It finds more people on every set, but on two of the three real clips a
+smaller share of its boxes is right.
+
+## Eye level: a trial on street pictures
+
+At eye level the pipeline uses LLMDet, which finds about half of the objects on real street video. RF-DETR
+Large with public weights finds more and is right less often. This trial checks whether training it on
+street pictures makes it better than both. Everything below was written down before the training, in
+[configs/eye_level.yaml](../configs/eye_level.yaml).
+
+**The pictures** come from [Open Images V7](https://storage.googleapis.com/openimages/web/index.html). Its
+labels are CC BY 4.0, and the pictures are listed as CC BY 2.0. Google does not guarantee the licence of each
+picture. `tools/open_images.py` fetches the label lists, chooses 8,000 pictures and stores the source and
+licence of each one beside them. None of this is in the repository.
+
+- **Chosen:** pictures with one of our vehicles and a sign of a street, such as a building or a traffic light.
+  Those with the rarer classes come first, then those with many and small objects.
+- **Left out:** pictures with group boxes, drawings, views from inside something, furniture, or one object
+  labelled as two classes.
+- **They are single photos,** mostly not from a moving camera, so what they teach may not carry over to video.
+
+**Classes nobody checked.** People checked each picture for some classes only. Only 4,683 of the 8,000 were
+checked for cars, for example, and the others may show cars without a box. So each picture teaches only the
+classes that were checked in it, and the others are left out of the loss. Some checked pictures still
+lack boxes, mostly for people in groups.
+
+**The rule.** The trial takes about 30 minutes. A full training of up to 3 hours follows only if all of this
+holds on Udacity (real street video from a car, 180 frames, 1,451 objects), which is never trained on:
+
+| | Needed | LLMDet, in use | RF-DETR Large, untrained |
+|---|---|---|---|
+| Objects found | more than 53% | 52.9% | 59.6% |
+| Boxes that are right | at least 55% | 62.4% | 47.1% |
+| F1 | more than the untrained model | 0.573 | 0.526 |
+| AP50 of cars | at least 0.515 | 0.515 | 0.587 |
+| AP50 of people | at least 0.351 | 0.351 | 0.386 |
+
+The score limit is chosen before that, on 1 in 20 of the Open Images pictures, which are held out for it.
+
+```bash
+python tools/open_images.py labels
+python tools/open_images.py choose
+python tools/open_images.py pictures
+python tools/open_images.py sources
+python tools/people_trial.py train eye-trial --plan configs/eye_level.yaml
+python tools/eye_level_trial.py limit eye-trial
+```

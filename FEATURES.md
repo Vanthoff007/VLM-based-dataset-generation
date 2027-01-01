@@ -50,4 +50,4 @@ the feature works.
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 2 January 2027 all 393 tests passed, without a GPU.
+On 2 January 2027 all 415 tests passed, without a GPU.

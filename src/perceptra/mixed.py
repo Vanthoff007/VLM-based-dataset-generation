@@ -66,7 +66,9 @@ def _read(one):
 def mixed_samples(sets):
     """The pictures to train on and those held out, each with the classes that its set labels.
 
-    A class that a set does not label may still be in its pictures. Training then leaves it alone.
+    A COCO file may name these classes per picture; that goes before those of the set.
+
+    A class that is not labelled may still be in its pictures. Training then leaves it alone.
     """
     train, held = [], []
     for one in sets:
@@ -78,8 +80,10 @@ def mixed_samples(sets):
             samples, apart = hold_out(samples, one["clip"], one["hold_out"],
                                       one.get("leave_out", ()))
             samples.sort(key=lambda s: (clip_of(s, one["clip"]), s["path"].stem))
-        train += [{**s, **more} for s in spread(samples, one.get("pictures"))]
-        held += [{**s, **more} for s in apart]
+        if every := one.get("hold_out_every"):
+            samples, apart = [s for i, s in enumerate(samples) if i % every], samples[::every]
+        train += [{**more, **s} for s in spread(samples, one.get("pictures"))]
+        held += [{**more, **s} for s in apart]
     return train, held
 
 
@@ -93,3 +97,25 @@ def verdict(rule, before, after):
               and drop <= rule["car_ap50_drop"] + ROUNDING)
     return {"passed": passed, "person_recall": recall, "person_precision": precision,
             "car_ap50_drop": drop}
+
+
+def _rates(all_classes):
+    """Precision, recall and F1 over all classes."""
+    tp, found, truth = (all_classes["tp"], all_classes["tp"] + all_classes["fp"],
+                        all_classes["truth"])
+    return {"precision": tp / found if found else 0.0, "recall": tp / truth,
+            "f1": 2 * tp / (found + truth)}
+
+
+def replaces(rule, now, public, new):
+    """Whether a trained detector may take over from the one in use. `rule` was fixed beforehand.
+
+    `public` is the same model before the training, which the training has to beat as well.
+    """
+    rates = {name: _rates(r["all"]) for name, r in (("now", now), ("public", public),
+                                                    ("new", new))}
+    passed = (rates["new"]["recall"] > rule["recall"]
+              and rates["new"]["precision"] >= rule["precision"]
+              and rates["new"]["f1"] > rates["public"]["f1"]
+              and all(new[c]["ap50"] >= now[c]["ap50"] - ROUNDING for c in ("car", "person")))
+    return {"passed": passed, **rates}

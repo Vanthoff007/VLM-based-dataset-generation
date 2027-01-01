@@ -1,0 +1,59 @@
+# A short training to see whether a small detector can replace LLMDet at eye level.
+# Written before the training. tools/open_images.py fetches the pictures, docs/training.md explains.
+pictures:                # from the training part of Open Images V7
+  folder: data/openimages
+  count: 8000
+  most_mb: 3000
+  small_side: 0.05       # a small object is shorter than this share of the picture
+  most_objects: 15       # more than this in one picture bring nothing extra
+  at_least: {van: 1500, bus: 1500, truck: 1500, motorcycle: 1500, bicycle: 1500}
+  classes:               # boxes named on the left count as the class on the right
+    Person: person
+    Man: person
+    Woman: person
+    Boy: person
+    Girl: person
+    Car: car
+    Taxi: car
+    Limousine: car
+    Van: van
+    Truck: truck
+    Bus: bus
+    Motorcycle: motorcycle
+    Bicycle: bicycle
+  parents:               # only if this name was checked as absent is the class absent
+    {person: Person, car: Car, van: Van, truck: Truck, bus: Bus, motorcycle: Motorcycle,
+     bicycle: Bicycle}
+  same_object: 0.7       # boxes that overlap this much are one object; with two classes, no use
+  refuse_boxes: [Vehicle, Land vehicle, Ambulance]   # could be any of our classes
+  refuse_labels: [Furniture, Table, Chair, Couch, Bed, Toy, Poster, Television, Computer monitor]
+  need_labels: [Car, Taxi, Van, Truck, Bus, Motorcycle, Bicycle]
+  street_labels: [Street light, Traffic light, Traffic sign, Stop sign, Parking meter,
+                  Fire hydrant, Building, House, Tree, Skyscraper, Office building]
+
+train:
+  weights: Roboflow/rf-detr-large   # Apache 2.0, trained on COCO, which has no vans
+  revision: f62f7dd5252b61097cbace33886045816dadbde9
+  side: 704
+  steps: 1000            # about 30 minutes on a 4 GB RTX A500
+  save_every: 100
+  # batch 2 comes from default.yaml and needs up to 3.6 GB of GPU memory
+
+classes: [person, bicycle, car, motorcycle, bus, truck, van]
+
+sets:
+  open-images:
+    coco: data/openimages/labels.json   # says per picture which classes were checked
+    images: data/openimages/pictures
+    classes: {person: person, bicycle: bicycle, car: car, motorcycle: motorcycle, bus: bus,
+              truck: truck, van: van}
+    hold_out_every: 20   # 1 in 20 pictures, only for choosing the score limit
+limits: [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]   # the best F1 on the held-out pictures wins
+
+# Udacity, real street video from a car, 180 frames, never trained on. All of these must hold, or
+# the full training does not start. LLMDet, in use there, has recall 0.529, precision 0.624 and AP50
+# 0.515 for cars and 0.351 for people.
+rule:
+  recall: 0.53           # more than this, over all classes
+  precision: 0.55        # at least
+  # AP50 of cars and of people no worse than LLMDet's, and a better F1 than the public weights

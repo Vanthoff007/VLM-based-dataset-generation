@@ -32,7 +32,10 @@ def stored_samples(frames, labels, work, names):
 
 
 def coco_samples(path, images, names):
-    """Samples from a COCO file. Classes that `names` does not mention are left out."""
+    """Samples from a COCO file. Classes that `names` does not mention are left out.
+
+    A picture may say which classes were checked in it, as `labelled`.
+    """
     coco = json.loads(Path(path).read_text())
     class_of = {c["id"]: names.get(c["name"]) for c in coco["categories"]}
     objects = defaultdict(list)
@@ -41,8 +44,9 @@ def coco_samples(path, images, names):
             x, y, w, h = a["bbox"]
             objects[a["image_id"]].append({"name": class_of[a["category_id"]],
                                            "box": (x, y, x + w, y + h)})
-    return [{"path": Path(images) / i["file_name"], "objects": objects[i["id"]]}
-            for i in coco["images"]]
+    return [{"path": Path(images) / i["file_name"], "objects": objects[i["id"]],
+             **({"labelled": sorted({names[n] for n in i["labelled"] if n in names})}
+                if "labelled" in i else {})} for i in coco["images"]]
 
 
 def square(image, side):

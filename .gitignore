@@ -6,6 +6,7 @@
 /data/airsim/
 /data/songdo/
 /data/bench/
+/data/openimages/
 /data/*.zip
 /outputs/
 /hand_labels/
