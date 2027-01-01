@@ -15,8 +15,7 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   finder is used for high-angle and top-down clips, and classes stay missing.
 - **The older finder is unsteady:** showing it pictures of 512 instead of 448 pixels replaced
   "motorcycle" with "pedestrian" in the top-down list.
-- **Next step:** a detector that copes with more names from above, or one trained on such views. Until
-  then, edit the list by hand and keep it short.
+- **Next step:** training photos from above that also show people and bicycles. Until then, edit the list by hand and keep it short.
 
 ## 2. Wrong bus and truck labels from above
 
@@ -27,7 +26,10 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   precision for bus rises from 0.34 to 1.00 and for car from 0.77 to 0.93. It is off by default.
 - **Tried:** OWLv2 instead of LLMDet. From above it finds far more cars, but names trucks wrongly more
   often ([docs/detectors.md](docs/detectors.md)).
-- **Next step:** a detector trained on real drone photos.
+- **Solved top-down for AirSim, if you train it yourself:** a detector trained on real drone photos finds
+  93% of the trucks and 98% of the cars, but only 42% of its truck labels are right. It is worse at the
+  high angle.
+- **Next step:** try it on the real drone clip, and add training photos from a high angle.
 
 ## 3. No real frames are labelled by hand
 

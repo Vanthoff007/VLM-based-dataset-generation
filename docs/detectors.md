@@ -1,6 +1,6 @@
 # Comparing detectors
 
-Measured on 31 December 2026 on a laptop GPU with 4 GB of memory. **All numbers come from three
+Measured on 31 December 2026 and 1 January 2027 on a laptop GPU with 4 GB of memory. **All numbers come from three
 simulated clips of one street**, so they are a first indication. Nothing here says how the detectors do
 on real video.
 
@@ -35,7 +35,7 @@ win that does not make cars worse.
   have had a car recall of 0.98. That was only seen afterwards, so it does not count as a result; it
   shows how much depends on this limit.
 - **Top-down:** much better for cars, much worse for trucks and buses.
-- **If every road class matters from straight above,** OWLv2 with the seven road classes is worth a try.
+- **If every road class matters from straight above,** including people and bicycles, OWLv2 with the seven road classes is worth a try.
   Counting classes that are not listed as 0, its mean over all seven true classes is 0.44. LLMDet with
   its own list of four reaches 0.33. Trucks are still far worse (0.16 against 0.66), and only 40% of
   its car labels are right.
@@ -81,3 +81,42 @@ With the seven road classes the chosen limit was 0.2. To run the comparison your
 ```bash
 uv run python tools/compare_detectors.py owlv2 <recording id>
 ```
+
+## RF-DETR trained on real drone photos
+
+A small detector was trained on real photos from above ([how](training.md#training-on-real-drone-photos))
+and compared in the same way. It has never seen a simulated picture.
+
+| View | Detector | Time | GPU memory | Mean AP50 | car | truck | bus | motorcycle | person |
+|---|---|---|---|---|---|---|---|---|---|
+| Top-down | LLMDet | 23 min | 2.2 GB | 0.57 | 0.60 | 0.66 | 0.68 | 0.35 | not listed |
+| | RF-DETR | 1 min | 0.2 GB | **0.83** | 0.98 | 0.83 | 0.64 | 0.87 | not listed |
+| High angle | LLMDet | 18 min | 2.2 GB | **0.87** | 0.97 | 0.97 | 0.76 | not present | 0.77 |
+| | RF-DETR | 1 min | 0.2 GB | 0.47 | 0.87 | 0.53 | 0.46 | not present | 0.00 |
+| Eye level | LLMDet | 4 min | 2.3 GB | **0.39** | 0.62 | not listed | 0.59 | 0.10 | 0.64 |
+| | RF-DETR | 19 s | 0.2 GB | 0.05 | 0.23 | not listed | 0.00 | 0.00 | 0.00 |
+
+The eye-level mean also counts vans, which neither detector found.
+
+- **From straight above it is a clear win:** better for cars, trucks and motorcycles, slightly worse for
+  buses. Of its truck labels, 42% are right. With LLMDet all were, but LLMDet found fewer of the trucks
+  (66% against 93%).
+- **It finds only cars, trucks, buses and motorcycles.** People and bicycles are never found, and vans
+  are called cars. Over all seven classes of the clip, with 0 for the missing ones, the mean is 0.47.
+  LLMDet with its own list reaches 0.33, and OWLv2 with seven classes 0.44.
+- **For the other two views it is no use.** The training photos all look straight down.
+
+**It is not the default,** although it wins top-down, because its weights are not part of this repository.
+After training it yourself, switch it on for top-down clips with your own settings file:
+
+```yaml
+detect:
+  by_view:
+    top-down:
+      model: rfdetr
+      weights: outputs/models/songdo
+      revision: null
+      score: 0.05
+```
+
+The tracker's present limits suit it, so they need no change.

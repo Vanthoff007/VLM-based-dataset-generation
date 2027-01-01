@@ -265,6 +265,8 @@ Perceptra does not start AirSim. Close it before a run, since a 4 GB GPU cannot 
 
 ## Known limits
 
+- From straight above, the default detector misses a third of the cars. A detector you train on real drone
+  photos did much better in the simulator ([docs/detectors.md](docs/detectors.md)).
 - Exported datasets contain boxes only. Masks can be stored but are not exported yet.
 - Two boxes of different classes that overlap almost completely are reduced to the better one
   before anything is stored, so the checks never see the strongest disagreements.

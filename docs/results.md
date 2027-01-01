@@ -119,13 +119,24 @@ labels and tracks stay in the store.
 | High angle | 250 | 101 |
 | Top-down | 250 | 88 |
 
-It is **off by default**: whether a model trains as well on fewer frames has not been measured yet.
+It is **off by default**: a detector trained on the reduced frames was a little worse in all three views
+([training.md](training.md)).
 
 ## Other detectors
 
 OWLv2 was compared with LLMDet on the same clips. It is three times faster and needs a third of the
 memory, but it is no clear win in any view, so LLMDet stays the default. From straight above it finds
-far more cars and names trucks wrongly. All numbers are in [detectors.md](detectors.md).
+far more cars and names trucks wrongly.
+
+A small detector trained on real drone photos is a clear win from straight above: mean AP50 0.83 against
+0.57, and 0.98 against 0.60 for cars. It knows only cars, trucks, buses and motorcycles, and is worse in
+the other two views. All numbers are in [detectors.md](detectors.md).
+
+## Training on the labels
+
+A detector trained on our labels reaches a mean AP50 of 0.31 at eye level, 0.78 at the high angle and
+0.40 top-down. With exact labels it is 0.44, 0.90 and 0.65. Training and test frames show the same
+street, so this says nothing about new places. Details are in [training.md](training.md).
 
 ## Two real clips, judged by eye
 
@@ -161,4 +172,4 @@ See [quality.md](quality.md).
   command that uses it has not.
 - The review files were exported from a real clip, changed by a script and read back. They have
   not been opened in CVAT itself.
-- No model has been trained on an exported dataset.
+- No trained model has been tried on a place it has never seen, apart from the simulated street.

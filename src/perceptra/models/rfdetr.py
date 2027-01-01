@@ -54,7 +54,7 @@ class RfDetrDetector:
     def __init__(self, settings):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.half = settings["half_precision"] and self.device == "cuda"
-        self.min_score, self.side = settings["score"], settings["side"]
+        self.min_score, self.side = settings["score"], training_report(settings)["settings"]["side"]
         self.model = load_trained(settings).to(self.device).eval()
         self.names = {int(i): n for i, n in self.model.config.id2label.items()}
 
@@ -86,12 +86,17 @@ class RfDetrDetector:
         release_gpu()
 
 
+def training_report(settings):
+    """What `train` noted about a model: its key, its classes and the settings used."""
+    return json.loads((Path(settings["weights"]) / "training.json").read_text())
+
+
 def load_trained(settings):
     """A model written by `train`. The revision is its training key, so that a folder trained again
     is never mistaken for the old one."""
     from transformers import RfDetrForObjectDetection
 
-    report = json.loads((Path(settings["weights"]) / "training.json").read_text())
+    report = training_report(settings)
     if settings["revision"] not in (None, report["key"]):
         raise ValueError(f"{settings['weights']} is not the revision asked for: "
                          f"it is {report['key']}")

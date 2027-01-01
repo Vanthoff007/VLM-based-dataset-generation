@@ -123,7 +123,7 @@ def test_a_stopped_training_goes_on_and_the_result_can_detect(tiny, samples, tmp
     assert train_detector(samples, ["car", "van"], SETTINGS, out)["steps"] == 6
 
     detector = RfDetrDetector({"weights": str(out), "revision": None, "half_precision": False,
-                               "score": 0.0, "side": 64})
+                               "score": 0.0})
     [boxes] = detector.detect([np.zeros((64, 96, 3), np.uint8)], ["car", "tree"])
     assert boxes and {b.label for b in boxes} == {"car"}
     assert all(0 <= b.x1 < b.x2 <= 96 and 0 <= b.y1 < b.y2 <= 64 for b in boxes)
@@ -156,7 +156,7 @@ def test_a_detector_can_be_trained_on_files_and_then_used(tiny, samples, tmp_pat
     assert report["classes"] == ["car"] and report["samples"] == 4
     assert report["key"] in capsys.readouterr().out  # the revision to put in the settings
     settings = {"weights": str(out), "revision": report["key"], "half_precision": False,
-                "score": 0.0, "side": 64}
+                "score": 0.0}
     detector = DETECTORS["rfdetr"](settings)
     assert detector.detect([np.zeros((64, 64, 3), np.uint8)], ["car"])[0]
     with pytest.raises(ValueError, match="revision"):
