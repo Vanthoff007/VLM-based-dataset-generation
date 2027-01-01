@@ -172,7 +172,10 @@ it. Close it, or show smaller pictures: `propose: {image_side: 448}` at eye leve
 The view decides the detection mode: full frame at eye level, tiles for high-angle and top-down
 clips, where objects are small. In top-down clips a detector that you have trained on drone photos takes
 over cars, trucks, buses and motorcycles ([docs/detectors.md](detectors.md#in-the-normal-pipeline));
-`detect: {specialist: {views: []}}` switches that off. To use a different model, write a class with the small interface
+`detect: {specialist: {views: []}}` switches that off. In high-angle clips a small public detector finds the
+common road classes, about ten times faster than LLMDet. It does not know vans and misses small people;
+[docs/detectors.md](detectors.md#rf-detr-large-with-public-weights-for-angled-clips) says how to add
+LLMDet for them or switch it off. To use a different model, write a class with the small interface
 in `src/perceptra/models/__init__.py`, register it there and name it in the settings.
 
 ## Measuring quality

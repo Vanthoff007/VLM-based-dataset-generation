@@ -1,8 +1,8 @@
 # Comparing detectors
 
-Measured on 31 December 2026 and 1 January 2027 on a laptop GPU with 4 GB of memory. **All numbers come from three
-simulated clips of one street**, so they are a first indication. Nothing here says how the detectors do
-on real video.
+Measured on 31 December 2026 and 1 January 2027 on a laptop GPU with 4 GB of memory. Unless a table
+says otherwise, **the numbers come from three simulated clips of one street**, so they are a first
+indication. Scores on real footage are in [benchmark.md](benchmark.md).
 
 ## OWLv2 against LLMDet
 
@@ -26,7 +26,7 @@ The results below are for the last 30%, which that choice never saw. Classes wit
 Each mean covers only the listed classes that occur in that part of the clip. With seven road classes,
 bicycle counts as well: 0.00 for LLMDet and 0.04 for OWLv2.
 
-**LLMDet stays the default in every view.** The rule, set before scoring, was to switch only for a clear
+**OWLv2 did not replace LLMDet.** The rule, set before scoring, was to switch only for a clear
 win that does not make cars worse.
 
 - **Eye level:** OWLv2 is worse. It finds few people (recall 0.27 against 0.67).
@@ -109,8 +109,7 @@ The eye-level mean also counts vans, which neither detector found.
 ### In the normal pipeline
 
 Once its weights are on your computer, `run` uses this detector for cars, trucks, buses and motorcycles in
-top-down clips. LLMDet finds every other class on the list, and is skipped if there is none. The other
-views always use LLMDet. Each label records which model made it (`model` in the COCO
+top-down clips. LLMDet finds every other class on the list, and is skipped if there is none. Each label records which model made it (`model` in the COCO
 file).
 
 The normal pipeline on the whole top-down AirSim clip (250 frames, with tracking and the clip's own list of
@@ -154,5 +153,73 @@ the pipeline looks for them. If they are not there, LLMDet finds every class and
 ```yaml
 detect:
   specialist:
+    views: []
+```
+
+## RF-DETR Large with public weights, for angled clips
+
+LLMDet needs 7 passes for each frame of an angled 720p clip, and 96 to 98% of that time is the model
+itself. So a smaller detector was tried: [RF-DETR Large](https://huggingface.co/Roboflow/rf-detr-large) with
+its public weights (Apache 2.0, trained on COCO, a 136 MB download, version fixed in
+[default.yaml](../src/perceptra/default.yaml)). It needs no training. It knows people, bicycles, cars,
+motorcycles, buses and trucks. **It does not know vans.**
+
+Precision / recall over all classes, and the time for detection:
+
+| Clip | LLMDet | RF-DETR Large |
+|---|---|---|
+| AirSim, high angle, 250 frames | 0.72 / **0.70**, 1,109 s | **0.73** / 0.68, **107 s** |
+| AU-AIR, real, clips used for choosing | 0.13 / 0.44, 1,116 s | **0.17 / 0.47**, **88 s** |
+| AU-AIR, real, clips kept aside | 0.13 / **0.54**, 1,116 s | **0.24 / 0.54**, **78 s** |
+| AirSim, eye level, 250 frames | 0.75 / 0.49, 262 s | **0.79 / 0.60**, **98 s** |
+| Udacity, real, clips used for choosing | **0.65** / 0.65, 95 s | 0.53 / **0.69**, **67 s** |
+| Udacity, real, clips kept aside | **0.59** / 0.43, 95 s | 0.42 / **0.52**, **69 s** |
+
+Vans count as cars in the AU-AIR and Udacity rows. Both sets leave many objects unlabelled, so precision reads too low
+there, for both detectors.
+
+**It is the default for angled clips only.** There it is 10 to 14 times faster and no worse overall. At
+eye level it finds more but adds wrong labels, so LLMDet stays.
+
+What gets worse at an angle, by class on the AirSim clip (AP50):
+
+| | car | truck | bus | person |
+|---|---|---|---|---|
+| LLMDet | 0.96 | **0.68** | **0.55** | 0.60 |
+| RF-DETR Large | 0.97 | 0.49 | 0.37 | 0.60 |
+
+- **Small people on real footage:** it found none of the 37 people in AU-AIR. LLMDet found 8, with 269 wrong
+  labels.
+- **Vans and other classes:** LLMDet still looks for classes that RF-DETR does not know, but only on full
+  frames, which is faster and misses small objects. For vans alone LLMDet is not started, because it found
+  none on the AirSim clip that way. `run` then prints that it is not looking for them.
+- A clip's list may say "pedestrian" where the detector says "person". The names in `propose.synonyms` are
+  translated, and the label keeps the name on your list.
+
+**How it was chosen.** The model size and the score limit of 0.5 were chosen on the AirSim clips and on half
+of the AU-AIR and Udacity clips. The other half was kept aside and looked at once, to decide where to use
+it. **So those clips are no longer untouched,** and a new choice needs new footage.
+
+**To let LLMDet look for people and vans as well,** put this in your own settings file and keep both names on
+the class list:
+
+```yaml
+detect:
+  common:
+    classes: [bicycle, car, motorcycle, bus, truck]   # people are left to LLMDet
+    not_alone: []                                     # LLMDet may run for vans alone
+    rest_mode: tiled                                  # slow, but full frames miss small objects
+```
+
+The clip then takes as long as with LLMDet alone, about 18 minutes instead of 2. Expect little: on AU-AIR, LLMDet
+with tiles found 8 of 37 people and 3 of 44 vans, with 269 and 121 wrong labels. Without the line
+`rest_mode: tiled` it was scored too: 6 minutes, no person and no van found on AU-AIR, and on the
+AirSim clip fewer people than RF-DETR finds (recall 0.61 against 0.70). So that shortcut is not worth it.
+
+**To switch it off** and use LLMDet with tiles for everything again:
+
+```yaml
+detect:
+  common:
     views: []
 ```

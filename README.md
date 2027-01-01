@@ -71,10 +71,10 @@ simulated video, cars come out best and several classes are often wrong or misse
 
 | Default labels, simulated video | Eye level | High angle | Top-down |
 |---|---|---|---|
-| Labels that are right (precision) | 78% | 72% | 70% |
-| Objects that are found (recall) | 53% | 70% | 41% |
-| AP50 for cars | 0.69 | 0.96 | 0.96 |
-| Mean AP50 over all seven road classes | 0.36 | 0.40 | 0.38 |
+| Labels that are right (precision) | 78% | 73% | 70% |
+| Objects that are found (recall) | 53% | 68% | 41% |
+| AP50 for cars | 0.69 | 0.97 | 0.96 |
+| Mean AP50 over all seven road classes | 0.36 | 0.35 | 0.38 |
 
 Scored on three AirSim clips of 250 frames each, all showing the same street. The top-down column needs a
 small detector that you [train yourself](docs/training.md#training-on-real-drone-photos) in about an hour.
@@ -85,13 +85,13 @@ Without it, the four numbers are 48%, 31%, 0.65 and 0.22.
 - The class list decides a lot. A class that is not on it is never labelled, but a long list makes the
   labels from above worse.
 - No detector wins in every view. One trained on real drone photos is far better from straight above and
-  worse elsewhere.
+  worse elsewhere. A public one makes angled clips ten times faster without more mistakes overall.
 - Asking a vision-language model about each tracked object finds many of the wrong labels and doubts
   few of the right ones.
 - A detector can learn from these labels, but it learns clearly more from exact ones.
 
-**Status: early version.** Accuracy has only been measured on one simulated street. On a real drone
-clip, most bus and truck labels looked wrong.
+**Status: early version.** Accuracy was measured on one simulated street and on
+[three sets of real footage](#real-video), where many labels are still wrong.
 
 ### The idea in more detail
 
@@ -116,7 +116,7 @@ were never trained on, but each of them makes mistakes, so Perceptra is built ar
 [![uv][uv-shield]][uv-url]
 
 Python 3.12 or later, on Linux with an NVIDIA GPU. The main models are Qwen3.5-4B for class proposals,
-LLMDet for detection and BoT-SORT for tracking.
+LLMDet and RF-DETR for detection, and BoT-SORT for tracking.
 
 <details>
 <summary>All models and libraries, with versions and licences</summary>
@@ -130,6 +130,7 @@ The versions are those in [uv.lock](uv.lock). The exact model revisions are in
 |---|---|---|---|
 | Class proposals | [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) in 4-bit | pinned revision | Apache-2.0 |
 | Detection | [LLMDet base](https://huggingface.co/iSEE-Laboratory/llmdet_base) | pinned revision | Apache-2.0 |
+| Detection in angled clips | [RF-DETR Large](https://huggingface.co/Roboflow/rf-detr-large), 136 MB | pinned revision | Apache-2.0 |
 | Second detector (OWLv2 scored on simulated video, the other never run) | [OWLv2 base](https://huggingface.co/google/owlv2-base-patch16-ensemble), or [MM Grounding DINO tiny](https://huggingface.co/openmmlab-community/mm_grounding_dino_tiny_o365v1_goldg_v3det) | pinned revision | Apache-2.0 |
 | Masks (never run) | [SAM 2.1 small](https://huggingface.co/facebook/sam2.1-hiera-small) | pinned revision | Apache-2.0 |
 | Running the models | PyTorch, torchvision | 2.16.0, 0.29.2 | BSD-3-Clause and other permissive licences |
@@ -160,8 +161,9 @@ PyAV and OpenCV come with FFmpeg libraries, and PyTorch with NVIDIA libraries, u
 
 1. **Propose.** Qwen3.5-4B looks at the clip and writes a class list that you can edit.
 2. **Detect.** LLMDet finds those classes: on the full frame at eye level, and on overlapping tiles plus
-   the full frame for views from above, where objects are small. In top-down clips, a detector trained on
-   real drone photos finds the cars, trucks, buses and motorcycles, if you have trained it.
+   the full frame for views from above, where objects are small. In angled clips, the small RF-DETR Large
+   finds the common road classes. In top-down clips, a detector trained on real drone photos finds the cars,
+   trucks, buses and motorcycles, if you have trained it.
 3. **Track.** BoT-SORT gives each object one identity and corrects for camera motion.
 4. **Check.** Fixed rules mark each label as passed or doubtful, without changing it.
 5. **Review.** A person can correct the doubtful labels in CVAT. This was tested with files only, not
@@ -180,7 +182,7 @@ commands, which have only been tested with made-up models.
 |---|---|---|
 | Ingest | Reads real frame timestamps (also at a variable frame rate), rotation, resolution and a file hash. Takes 10 frames per second. | `ingest.py`, `airsim.py` |
 | Propose | A vision-language model suggests classes and writes them to a YAML file. At eye level it looks at full frames and zoomed-in tiles; in the other views it looks at four full frames, because longer lists did not help there. `run` goes on without waiting for your approval and shows a warning. For road footage, a [starter list](docs/results.md#longer-class-lists) keeps unrelated classes out. **For views from above, check the list and keep it short: long lists gave worse labels.** | `propose.py`, `asking.py`, `classes.py`, `models/qwen.py` |
-| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above. In top-down clips your own trained detector takes over [the classes it knows](docs/detectors.md#in-the-normal-pipeline). | `detect.py`, `tiling.py`, `specialist.py`, `models/llmdet.py`, `models/rfdetr.py` |
+| Detect | Finds the classes from that file: on the full frame at eye level, and on overlapping tiles plus the full frame for views from above. In angled clips [RF-DETR Large](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips) and in top-down clips [your own trained detector](docs/detectors.md#in-the-normal-pipeline) take over the classes they know. | `detect.py`, `tiling.py`, `specialist.py`, `models/llmdet.py`, `models/rfdetr.py` |
 | Track | Gives each object one identity within its class and corrects for camera motion | `track.py` |
 | Check | Marks each label as passed or doubtful, without changing it. The default checks compare sizes with the cars (top-down only) and look for boxes inside boxes (views from above). | `quality.py` |
 | Export | Writes COCO, YOLO, a provenance file and a preview video, then validates the files. Contains all labels by default. | `export.py`, `preview.py` |
@@ -269,7 +271,7 @@ Mean AP50 on the last 30% of each clip, over the classes listed for that clip:
 
 | Detector | Eye level | High angle | Top-down | Time per clip | GPU memory |
 |---|---|---|---|---|---|
-| **LLMDet** (default) | **0.39** | **0.87** | 0.57 | 4 to 23 min | 2.3 GB |
+| **LLMDet** (default at eye level) | **0.39** | **0.87** | 0.57 | 4 to 23 min | 2.3 GB |
 | OWLv2 | 0.24 | **0.87** | 0.45 | 1 to 6 min | 0.7 GB |
 | RF-DETR Small, trained on real drone photos | 0.05 | 0.47 | **0.83** | 1 min or less | 0.2 GB |
 
@@ -285,6 +287,18 @@ pipeline, over the full clip, that gives:
 Trucks are found far more often, but only 54% of the truck labels are right, against 93%. The weights are not
 in this repository: you train them yourself, and until then LLMDet does it all. Details:
 [docs/detectors.md](docs/detectors.md#in-the-normal-pipeline).
+
+In angled clips the pipeline uses RF-DETR Large with public weights, which needs no training:
+
+| Angled, normal pipeline, precision / recall | LLMDet | RF-DETR Large |
+|---|---|---|
+| Simulated clip | 0.72 / **0.70** | **0.73** / 0.68 |
+| Real clips that were kept aside (AU-AIR) | 0.13 / **0.54** | **0.24 / 0.54** |
+| Detection time for the simulated clip | 18 min | **under 2 min** |
+
+It is worse for trucks and buses, does not know vans, and found none of the 37 people in the real set (LLMDet
+found 8). Details, and how to add LLMDet for those classes:
+[docs/detectors.md](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips).
 
 ### 3. Can a vision-language model find the wrong labels?
 
@@ -328,7 +342,7 @@ AP50 on the three simulated clips, over all frames:
 | View | Car | Truck | Bus | Person | Motorcycle | Bicycle | Van |
 |---|---|---|---|---|---|---|---|
 | Eye level | 0.69 | 0.29 | 0.46 | 0.60 | 0.46 | 0 | 0 |
-| High angle | 0.96 | 0.68 | 0.55 | 0.60 | 0 | 0 | 0 |
+| High angle | 0.97 | 0.49 | 0.37 | 0.60 | 0 | 0 | 0 |
 | Top-down, with your own trained detector | 0.96 | 0.82 | 0.61 | 0 | 0.26 | 0 | 0 |
 | Top-down, without it | 0.65 | 0.40 | 0.26 | 0 | 0.19 | 0 | 0 |
 
@@ -364,6 +378,8 @@ All numbers are in [docs/results.md](docs/results.md).
 - From straight above, LLMDet misses a quarter of the cars. The better detector for that view has to be
   trained first, and about half of its truck labels are wrong
   ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)).
+- In angled clips, vans are not looked for and small people are often missed
+  ([docs/detectors.md](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips)).
 - Exported datasets contain boxes only. Masks can be stored but are not exported yet.
 - Two boxes of different classes that overlap almost completely are reduced to the better one
   before anything is stored, so the checks never see the strongest disagreements.

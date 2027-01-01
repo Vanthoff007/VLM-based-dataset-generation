@@ -77,7 +77,8 @@ def link_by_class(frames, detections, read, settings):
 
     identity, numbers = {}, {}
     for name in sorted(by_class):
-        for annotation_id, track in link(steps(by_class[name]), settings).items():
+        limits = {**settings, **settings.get("by_class", {}).get(name, {})}
+        for annotation_id, track in link(steps(by_class[name]), limits).items():
             identity[annotation_id] = numbers.setdefault((name, track), len(numbers))
     return identity
 

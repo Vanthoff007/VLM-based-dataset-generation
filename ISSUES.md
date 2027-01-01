@@ -31,7 +31,10 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   instead of 41%. But 240 of its 523 truck labels are wrong
   ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)). It is worse at the high angle, where it
   is not used.
-- **Next step:** try it on the real drone clip, and add training photos from a high angle.
+- **At an angle:** the public RF-DETR Large, now the default there, is ten times faster than LLMDet but worse
+  for trucks (AP50 0.49 against 0.68) and buses (0.37 against 0.55). It does not know vans, and found
+  none of the 37 people in the real set AU-AIR.
+- **Next step:** training photos from a high angle that also show people and vans.
 
 ## 3. No frames of our own clips are labelled by hand
 

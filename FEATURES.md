@@ -24,6 +24,7 @@ A real run shows that a feature works, not that its labels are right.
 | Score the class check against exact labels | `score-checks` | `scorecheck.py` | Unit tests, used on the AirSim clips |
 | Leave out near-identical frames when exporting. Off | setting `export.thin` | `thin.py` | Unit tests; frames counted on the AirSim clips. A detector trained on the remaining frames was a little worse |
 | Let your own trained detector take over the classes it knows in chosen views. On for top-down clips once its weights are there; without them LLMDet does it all | `run`, setting `detect.specialist` | `specialist.py`, `pipeline.py` | Unit tests; real run and scores on the top-down AirSim clip ([docs/detectors.md](docs/detectors.md#in-the-normal-pipeline)) |
+| A small public detector (RF-DETR Large) for the common road classes in angled clips. It does not know vans, and `run` says so | `run`, setting `detect.common` | `specialist.py`, `pipeline.py`, `models/rfdetr.py` | Unit tests; scored on AirSim and real footage: about ten times faster than LLMDet and no worse overall ([docs/detectors.md](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips)) |
 | Different detector and tracker settings for each view | settings `detect.by_view`, `track.by_view` | `config.py` | Unit tests; not used by default. An example is in [docs/detectors.md](docs/detectors.md) |
 | Pick frames for labelling by hand | `pick-frames` | `cli.py` | Unit tests; no frames have been labelled yet |
 | Send a dataset to a private Hugging Face repository | `upload` | `hub.py` | Unit tests |
@@ -48,4 +49,4 @@ the feature works.
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 1 January 2027 all 343 tests passed, without a GPU.
+On 1 January 2027 all 357 tests passed, without a GPU.

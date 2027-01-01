@@ -36,7 +36,7 @@ SETS = {
                 "ways": ("as_labelled", "van_as_car"), "video": False},
 }
 SAME = {"as_labelled": {}, "van_as_car": {"van": "car"}}
-DETECTORS = ("llmdet", "owlv2", "rfdetr")
+DETECTORS = ("llmdet", "owlv2", "rfdetr", "common")  # common: public weights, no training
 
 
 def settings_for(cfg, detector, view, work):
@@ -44,6 +44,7 @@ def settings_for(cfg, detector, view, work):
     cfg = copy.deepcopy(cfg)
     cfg["paths"]["work"] = str(work)
     cfg["detect"]["specialist"]["views"] = [view] if detector == "rfdetr" else []
+    cfg["detect"]["common"]["views"] = [view] if detector == "common" else []
     if detector == "owlv2":
         cfg["detect"]["by_view"][view] = {k: v for k, v in cfg["cross_check"].items()
                                           if k != "iou"}

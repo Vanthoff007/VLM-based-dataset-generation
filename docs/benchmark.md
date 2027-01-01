@@ -64,7 +64,9 @@ Fixed before scoring. An object marked "ignored" counts neither for nor against 
 **For later choices.** The scores of the normal pipeline use every clip, because nothing was chosen on them.
 Settings tried afterwards may be chosen on clips 1, 3, 5 and 7 of AU-AIR and 1, 3 and 5 of the Udacity set.
 Clips 2, 4, 6 and 8, and 2, 4 and 6, are kept aside and only show whether the choice holds. This was fixed before
-any other setting was tried.
+any other setting was tried. On 1 January 2027 the clips kept aside were used once, to decide where the
+[public RF-DETR](detectors.md#rf-detr-large-with-public-weights-for-angled-clips) is used. They are no longer
+untouched.
 
 ## Results
 
@@ -127,8 +129,18 @@ detector: other country, other drone, other height.
 | Drone-photo detector | bus | 0 | 0 | 10 | 0.00 | – | – |
 | Drone-photo detector | motorcycle | 1 | 0 | 4 | 0.00 | 0.00 | 0.00 |
 | Drone-photo detector | **all** | 1,025 | 331 | 1,436 | 0.19 | 0.32 | – |
+| RF-DETR Large, public weights | car | 939 | 497 | 2,156 | 0.19 | 0.53 | 0.29 |
+| RF-DETR Large, public weights | van | 44 | 0 | 0 | – | 0.00 | 0.00 |
+| RF-DETR Large, public weights | truck | 41 | 30 | 57 | 0.34 | 0.73 | 0.39 |
+| RF-DETR Large, public weights | person | 37 | 0 | 35 | 0.00 | 0.00 | 0.00 |
+| RF-DETR Large, public weights | bicycle, motorcycle | 21 | 0 | 0 | – | 0.00 | 0.00 |
+| RF-DETR Large, public weights | **all** | 1,082 | 527 | 2,248 | 0.19 | 0.49 | – |
 
-LLMDet took 7.0 s per frame, OWLv2 2.3 s and the drone-photo detector 0.3 s.
+The last detector was added later, and its size and score limit were chosen partly on half of these clips, so its
+rows are not a test on unseen footage. Its scores for each half are in
+[detectors.md](detectors.md#rf-detr-large-with-public-weights-for-angled-clips).
+
+LLMDet took 7.0 s per frame, OWLv2 2.3 s the drone-photo detector 0.3 s and RF-DETR Large 0.5 s.
 
 **Read the precision here with care.** After the first scores I drew labels and truth over some frames. Many
 "wrong" cars are real cars: the set leaves out most parked ones. Its boxes are also loose, so some right

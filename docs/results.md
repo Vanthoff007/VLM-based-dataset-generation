@@ -32,6 +32,9 @@ found. AP50 combines both.
 | | motorcycle | 0.16 | 0.41 | 0.19 |
 | | person, bicycle, van | not proposed | 0 | 0 |
 
+These scores were made with LLMDet in every view. Angled and top-down clips now use other detectors for most
+classes: [detectors.md](detectors.md) has their scores.
+
 - **Missing classes are a likely cause of errors.** In the top-down clip "person" was not proposed,
   and 454 labels called a person a motorcycle. Another 160 called a car a bus.
 - **Vans** were in the scene but were never labelled correctly.

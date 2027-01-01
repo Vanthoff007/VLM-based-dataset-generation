@@ -75,6 +75,19 @@ detect:
     weights: models/songdo   # below the outputs folder; without it the model above does it all
     half_precision: true
     score: 0.05
+  common:                # a small, fast detector with public weights for the classes it knows
+    views: [high-angle]  # only in these views; [] leaves every class to the model above
+    model: rfdetr        # Apache 2.0, code and weights
+    weights: Roboflow/rf-detr-large
+    revision: f62f7dd5252b61097cbace33886045816dadbde9
+    side: 704            # the model sees squares of this many pixels
+    classes: [person, bicycle, car, motorcycle, bus, truck]
+    half_precision: true
+    score: 0.05
+    mode: tiled
+    rest_mode: full      # the model above then only sees full frames, for the other classes
+    not_alone: [van]     # not worth a run of that model on their own: it finds few of them
+    track: {high: 0.5, new_track: 0.5}  # the tracker's limits for the boxes of this detector
   by_view:               # other values of the settings above for one view, such as
     eye-level: null      # {model: owlv2, weights: ..., revision: ..., score: ...}
     high-angle: null

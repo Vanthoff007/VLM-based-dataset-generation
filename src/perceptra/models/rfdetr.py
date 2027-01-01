@@ -54,8 +54,12 @@ class RfDetrDetector:
     def __init__(self, settings):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.half = settings["half_precision"] and self.device == "cuda"
-        self.min_score, self.side = settings["score"], training_report(settings)["settings"]["side"]
-        self.model = load_trained(settings).to(self.device).eval()
+        self.min_score = settings["score"]
+        if "side" in settings:  # public weights: the settings say what `train` would have noted
+            self.side, model = settings["side"], load_pretrained(settings)
+        else:
+            self.side, model = training_report(settings)["settings"]["side"], load_trained(settings)
+        self.model = model.to(self.device).eval()
         self.names = {int(i): n for i, n in self.model.config.id2label.items()}
 
     @torch.inference_mode()

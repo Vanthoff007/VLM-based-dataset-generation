@@ -34,7 +34,13 @@ from perceptra.quality import CHECK_LOGIC, check_recording
 from perceptra.review import export_review, import_review
 from perceptra.runs import run_stage
 from perceptra.second import compare, mask_recording
-from perceptra.specialist import merge_rows, usable_specialist
+from perceptra.specialist import (
+    asked_for,
+    merge_rows,
+    share_classes,
+    usable_common,
+    usable_specialist,
+)
 from perceptra.store import Store
 from perceptra.thin import THIN_LOGIC, choose_frames
 from perceptra.track import TRACK_LOGIC, track_recording
@@ -147,16 +153,16 @@ class Pipeline:
     def detect(self, recording_id, class_version):
         view = self._view(recording_id)
         cfg = for_view(self.cfg["detect"], view)
-        settings = {k: v for k, v in cfg.items() if k not in ("mode_by_view", "specialist")}
+        settings = {k: v for k, v in cfg.items() if k not in ("mode_by_view", "specialist", "common")}
         settings |= {"mode": cfg["mode_by_view"][view],
                      "class_version_id": class_version["class_version_id"]}
         frames = self.store.frames(recording_id, sampled_only=True)
         classes = class_version["classes"]
-        own = usable_specialist(cfg["specialist"], view, classes, self.outputs)
-        if own and len(own["classes"]) == len(classes):
-            settings |= {k: v for k, v in own.items() if k != "classes"}  # no class is left over
-        elif own:
-            settings |= {"specialist": own}
+        own = usable_specialist(cfg["specialist"], view, classes, self.outputs) \
+            or usable_common(cfg["common"], view, classes, self.cfg["propose"]["synonyms"])
+        settings |= share_classes(own, classes, settings["mode"]) if own else {}
+
+        wanted = asked_for(own) if own and "specialist" not in settings else classes
 
         def find(used, wanted, run_id):
             with self._model(self._detectors, used) as model:
@@ -164,11 +170,11 @@ class Pipeline:
 
         def work(run_id):
             if "specialist" not in settings:
-                return find(settings, classes, run_id)
+                return find(settings, wanted, run_id)
             return self._detect_with_both(find, settings, classes, run_id)
 
         return self._stage("detect", recording_id, work, settings,
-                           prompts=[c.get("prompt", c["name"]) for c in classes])
+                           prompts=[c.get("prompt", c["name"]) for c in wanted])
 
     @staticmethod
     def _detect_with_both(find, settings, classes, run_id):
@@ -176,15 +182,26 @@ class Pipeline:
         because it was not asked for cars. Then the specialist's classes replace its own."""
         own = settings["specialist"]
         general, stats = find(settings, classes, run_id)
-        special, _ = find({**settings, **own}, [{"name": n} for n in own["classes"]], run_id)
+        special, _ = find({**settings, **own}, asked_for(own), run_id)
         kept = merge_rows([r for r in general if r["class_name"] not in own["classes"]], special)
         return kept, {**stats, "detections": len(kept),
                       "by_model": dict(Counter(r["model"] for r in kept))}
 
+    def _common_limits(self, recording_id, detect_run_id):
+        """The tracker's score limits for the classes that the common detector found, if any."""
+        common = for_view(self.cfg["detect"], self._view(recording_id))["common"]
+        used = self.store.one("runs", run_id=detect_run_id)["settings"]
+        if used.get("weights") == common["weights"]:
+            return common["track"]
+        own = used.get("specialist", {})
+        if own.get("weights") != common["weights"]:
+            return {}
+        return {"by_class": {name: common["track"] for name in own["classes"]}}
+
     def track(self, recording_id, detect_run_id):
         frames = self.store.frames(recording_id, sampled_only=True)
         settings = {**for_view(self.cfg["track"], self._view(recording_id)),
-                    "logic_version": TRACK_LOGIC}
+                    **self._common_limits(recording_id, detect_run_id), "logic_version": TRACK_LOGIC}
 
         def work(run_id):
             found = self.store.annotations(detect_run_id)

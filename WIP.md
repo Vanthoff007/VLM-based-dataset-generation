@@ -14,6 +14,15 @@ show one street, so results are a first indication.
 Rules for the comparison: the models never see the ground truth, settings are fixed before scoring,
 and anything that gets worse is reported too.
 
+## Faster on this laptop
+
+| | Change | State |
+|---|---|---|
+| 1 | RF-DETR Large with public weights in angled clips | **Done, used by default.** Detection takes under 2 minutes instead of 18 for an AirSim clip, and is no worse overall on real clips ([docs/detectors.md](docs/detectors.md#rf-detr-large-with-public-weights-for-angled-clips)) |
+| 2 | The same detector at eye level | **Not used.** It finds more but adds wrong labels on real footage |
+| 3 | Running the detector on every second frame | **Not used.** On real drone clips it found 32% of the cars instead of 49% |
+| 4 | Training a small detector on more views and on people from above | **Planned**, not started |
+
 ## Search for new benchmark data
 
 **Status: done on 1 January 2027.** Three public sets with labels made by others were scored: AU-AIR (drone at
