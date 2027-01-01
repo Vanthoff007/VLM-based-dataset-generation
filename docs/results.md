@@ -1,7 +1,8 @@
 # Results so far
 
-Measured on 2026-12-26 with the default models on a laptop GPU with 4 GB of memory. **Accuracy has
-only been measured on simulated video.** Nothing here states the accuracy on real video.
+Measured on 2026-12-26 with the default models on a laptop GPU with 4 GB of memory. **All
+numbers on this page are for simulated video.** Scores on real footage that other people labelled are in
+[benchmark.md](benchmark.md).
 
 ## Simulated video (AirSim)
 

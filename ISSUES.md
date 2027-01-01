@@ -33,15 +33,16 @@ the stored AirSim scores of 26 December 2026. AirSim numbers are for simulated v
   is not used.
 - **Next step:** try it on the real drone clip, and add training photos from a high angle.
 
-## 3. No real frames are labelled by hand
+## 3. No frames of our own clips are labelled by hand
 
-- **Evidence:** real clips were only judged by eye, by an AI assistant, on samples. The accuracy on
-  real video is unknown.
-- **No unseen test:** a second AirSim scene is not expected soon. Until other data exists, results
-  tuned on the first AirSim scene cannot be tested on footage that was never used for tuning.
+- **Evidence:** the phone clip and the drone clip were only judged by eye, by an AI assistant, on samples.
+- **Partly solved:** three public sets that other people labelled were scored
+  ([docs/benchmark.md](docs/benchmark.md)). Two of them leave many objects unlabelled, so their precision
+  reads too low, and none was filmed with a walking phone.
+- **On those sets:** people and vans are found badly in every view, and LLMDet finds only 15% of the
+  motorcycles from straight above.
 - **Next step:** label about 20 frames per real clip with `pick-frames`, without looking at the
-  model's labels first, and run `eval`. Also find real footage that people have already labelled
-  ([WIP.md](WIP.md#search-for-new-benchmark-data)).
+  model's labels first, and run `eval`.
 
 ## 4. Small objects
 

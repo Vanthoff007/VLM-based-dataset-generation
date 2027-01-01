@@ -19,6 +19,7 @@ A real run shows that a feature works, not that its labels are right.
 | Write COCO, YOLO, provenance and a preview video, then validate | `run`, `export`, `validate` | `export.py`, `preview.py` | Unit tests, real run |
 | Trace a label to its frame, time and model runs | `trace` | `export.py` | Unit tests |
 | Score labels per class and view | `eval` | `evaluate.py` | Unit tests, used on the AirSim clips |
+| Score the detectors and the class check on three public sets of real footage, which you download yourself | `python tools/benchmark.py` | `benchmark.py`, `tools/benchmark.py` | Unit tests; used for [docs/benchmark.md](docs/benchmark.md) |
 | Ask Qwen what each tracked object is, and mark disagreements and duplicates as doubtful. Only on request; `class_check.in_run` is off | `check-classes` | `classcheck.py`, `duplicates.py` | Unit tests; real run and scores on the three AirSim clips ([docs/quality.md](docs/quality.md#asking-a-model-what-each-object-is)) |
 | Score the class check against exact labels | `score-checks` | `scorecheck.py` | Unit tests, used on the AirSim clips |
 | Leave out near-identical frames when exporting. Off | setting `export.thin` | `thin.py` | Unit tests; frames counted on the AirSim clips. A detector trained on the remaining frames was a little worse |
@@ -47,4 +48,4 @@ the feature works.
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 
-On 1 January 2027 all 331 tests passed, without a GPU.
+On 1 January 2027 all 343 tests passed, without a GPU.

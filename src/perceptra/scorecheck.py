@@ -91,7 +91,7 @@ def score_duplicates(tracks, real, mapping):
                                    "undecided_right")}
 
 
-def _score_labels(truth, labels, mapping, threshold):
+def score_labels(truth, labels, mapping, threshold):
     predicted = defaultdict(list)
     for a in labels:
         if a["class_name"] in mapping:
@@ -104,15 +104,19 @@ def _score_labels(truth, labels, mapping, threshold):
         "recall": total["tp"] / total["truth"] if total["truth"] else None}}
 
 
-def compare_labels(truth, labels, status, suggested, mapping, threshold, same_iou):
-    """Scores of the labels as they are, without doubtful ones, and with suggested classes."""
+def variants(labels, status, suggested, same_iou):
+    """The labels as they are, without doubtful ones, and with suggested classes."""
     changed = {a["annotation_id"]: a for a in relabelled(labels, suggested, same_iou)}
-    variants = {
+    return {
         "before": labels,
         "without_doubtful": [a for a in labels if status.get(a["annotation_id"]) != "doubtful"],
         "with_suggestions": [changed.get(a["annotation_id"], a) for a in labels],
     }
-    return {k: _score_labels(truth, v, mapping, threshold) for k, v in variants.items()}
+
+
+def compare_labels(truth, labels, status, suggested, mapping, threshold, same_iou):
+    return {k: score_labels(truth, v, mapping, threshold)
+            for k, v in variants(labels, status, suggested, same_iou).items()}
 
 
 def score_class_check(store, check_run, mapping_path, threshold):

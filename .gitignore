@@ -5,6 +5,7 @@
 /data/work/
 /data/airsim/
 /data/songdo/
+/data/bench/
 /data/*.zip
 /outputs/
 /hand_labels/

@@ -16,25 +16,11 @@ and anything that gets worse is reported too.
 
 ## Search for new benchmark data
 
-**Status: not started.** No second AirSim scene is coming soon, so another test is needed: real footage
-with labels made by people, never used for tuning. It would also show results on real video.
+**Status: done on 1 January 2027.** Three public sets with labels made by others were scored: AU-AIR (drone at
+an angle), DRASHTI-HaOBB (straight down) and the Udacity driving set (eye level). Licences, class names and
+scores are in [docs/benchmark.md](docs/benchmark.md). Only scores are published, never pictures or labels.
 
-Look for phone and drone views, road classes (person, car, van, truck, bus, motorcycle, bicycle),
-tracks if possible, a download small enough for a laptop with little free disk, and a licence that
-allows publishing scores.
-
-First candidates, from a survey on 27 December 2026. **None is downloaded or tested, and every licence
-still has to be confirmed at the source.**
-
-| Dataset | View | Size | Licence as listed | Notes |
-|---|---|---|---|---|
-| **AU-AIR** (first pick) | Drone | about 2.2 GB | CC BY | All road classes |
-| Songdo Vision, test part | Drone, 140 to 150 m up | about 3.2 GB | CC BY 4.0 | Vans counted as cars, no people |
-| VisDrone MOT, validation | Drone | about 1.5 GB | Unclear | Publish scores only, never its images |
-| BDD100K MOT, validation, a few clips | Car dashcam | not checked | Non-commercial | Publish scores only, never its images |
-| MAVREC | Phone and drone | unknown | CC BY 4.0 | Needs a Hugging Face login |
-
-**Next step:** confirm the licence, size and class mapping of AU-AIR, then write an importer.
+**Still open:** a set from a walking phone, and one at an angle in which every object is labelled.
 
 ## Out of reach for now: second AirSim recording
 

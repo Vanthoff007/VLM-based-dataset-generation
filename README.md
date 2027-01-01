@@ -336,9 +336,26 @@ A 0 often means that the class was not on the clip's list, so it could not be fo
 
 ### Real video
 
-**Accuracy on real video has not been measured.** An AI assistant, not a person, looked at samples from two
-clips, so these are opinions: 21 of 22 bus labels and 11 of 12 truck labels in the drone clip looked wrong,
-and about half of the sampled cars. In 40 labels from the phone clip, one was clearly wrong.
+Three public sets that other people labelled by hand, one for each view. The class columns show AP50.
+
+| View and set | Detector | Precision / recall, all classes | car | truck | motorcycle | person | Time per frame |
+|---|---|---|---|---|---|---|---|
+| Straight down, DRASHTI-HaOBB | LLMDet | 0.62 / 0.40 | 0.75 | 0.17 | 0.08 | no labels | 22.2 s |
+| | OWLv2 | 0.69 / 0.43 | 0.78 | 0.15 | 0.13 | no labels | 7.7 s |
+| | Drone-photo detector | **0.71 / 0.81** | **0.92** | **0.59** | **0.69** | no labels | 1.2 s |
+| At an angle, AU-AIR | LLMDet | 0.12 / 0.46 | 0.17 | 0.53 | 0.00 | 0.01 | 7.0 s |
+| | OWLv2 | 0.22 / 0.39 | 0.18 | 0.54 | 0.00 | 0.00 | 2.3 s |
+| | Drone-photo detector | 0.19 / 0.32 | 0.19 | 0.10 | 0.00 | not trained for it | 0.3 s |
+| Eye level, Udacity | LLMDet | 0.62 / 0.53 | **0.52** | 0.32 | not present | **0.35** | 1.1 s |
+| | OWLv2 | 0.68 / 0.31 | 0.39 | 0.29 | not present | 0.00 | 0.3 s |
+| | Drone-photo detector | 0.23 / 0.10 | 0.06 | 0.01 | not present | not trained for it | 0.06 s |
+
+- **Straight down,** the detector trained on drone photos finds twice as many objects as LLMDet, in another
+  country and with another drone than it was trained on.
+- **AU-AIR and Udacity leave many objects without a label,** so a right label there can count as wrong. Their
+  precision is lower than the true one.
+- Nothing was tuned on these frames before they were scored. Sets, licences, class names and all
+  scores: [docs/benchmark.md](docs/benchmark.md).
 
 All numbers are in [docs/results.md](docs/results.md).
 
@@ -362,7 +379,7 @@ All numbers are in [docs/results.md](docs/results.md).
 - [x] Scores against exact labels from AirSim
 - [x] Class check with a vision-language model
 - [x] Comparison of detectors, and training on Perceptra's labels
-- [ ] Test on real video with labels made by people
+- [x] Test on real footage with labels made by people
 - [ ] A better detector from above that also knows people, bicycles and vans
 - [ ] Corrections tried in CVAT itself
 - [ ] Masks in the exported datasets
@@ -380,6 +397,7 @@ All numbers are in [docs/results.md](docs/results.md).
 | [docs/results.md](docs/results.md) | all scores |
 | [docs/quality.md](docs/quality.md) | the quality checks and how well they work |
 | [docs/detectors.md](docs/detectors.md) | comparison of detectors |
+| [docs/benchmark.md](docs/benchmark.md) | scores on real footage that other people labelled |
 | [docs/training.md](docs/training.md) | training a detector on the labels and on real drone photos |
 | [docs/demo.md](docs/demo.md) | showing results and making a dataset public |
 | [docs/airsim_recording.md](docs/airsim_recording.md) | what to record in AirSim |
