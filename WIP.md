@@ -27,6 +27,11 @@ and anything that gets worse is reported too.
 | 7 | Training RF-DETR Large on street pictures, for eye level | **Trial done, not used.** On real street video it is better than LLMDet overall and faster, but it just misses the condition for people, and in the simulated clip it finds fewer of them ([docs/training.md](docs/training.md#result-four-of-five-conditions-met-so-llmdet-stays)) |
 | 8 | A second model that names vehicles | **Measured, not built.** At eye level it could gain little: the vehicles are missed, not misnamed. From straight above, better names for vans and buses could help ([docs/naming.md](docs/naming.md)) |
 
+## Stopped: an idea for a paper
+
+Storing facts and written rules instead of labels was tried and **stopped on 2 January 2027**. Its code is deleted.
+What was measured is in [docs/paper-exploration.md](docs/paper-exploration.md).
+
 ## Search for new benchmark data
 
 **Status: done on 1 January 2027.** Three public sets with labels made by others were scored: AU-AIR (drone at
@@ -59,50 +64,33 @@ for tuning.**
 
 ## Data to download first
 
-The data was moved off the laptop on 27 December 2026. It is in a **private** Hugging Face dataset
-that only its owner can open:
+On 2 January 2027 the data, the results and the trained weights were moved off the laptop, into a **private** Hugging
+Face dataset that only its owner can open:
 
 > **HUGGING FACE LOCATION:** https://huggingface.co/datasets/Vanthoff/perceptra-data
 
-The paths there are the same as in this folder. `manifest.json` lists the SHA-256 of all 7,767 files.
-Keep the dataset private: the phone clip shows people's faces.
-
-On the laptop: `classes/`, `class_mapping.yaml` and the lists in `data/raw` (`clips.yaml`,
-`clips.local.yaml`, `SOURCES.md`), but not the videos. The record store and the frames of the three AirSim
-clips have since been downloaded again.
+On the laptop: the code, `classes/`, `class_mapping.yaml` and the lists in `data/raw` (`clips.yaml`,
+`clips.local.yaml`, `SOURCES.md`), but not the videos. The downloaded models are still in their cache.
 
 | To do this | Download | Size |
 |---|---|---|
 | Work on the code and run the tests | nothing | |
 | Class check, detectors and training on the AirSim clips | `data/work/store` and the frames of the three AirSim clips | 1.05 GB |
-| The `run` command on the AirSim clips | the same, and `data/airsim/clips` | 2.15 GB |
+| Use the trained detectors, or look at stored results | `2027-01-02` | 1.05 GB |
+| The `run` command on the AirSim clips | the first row, and `data/airsim/clips` | 2.15 GB |
 | Fixed-list part | `data/airsim/clips`, `data/airsim/work_fixed_road`, `outputs/fixed_road` | 2.1 GB |
 | Run the two real clips again | `data/raw` | 50 MB |
+| Scores on public sets, or training on them | the set itself, from its own page | |
+
+**All commands, and the steps for each public set, are in [docs/data.md](docs/data.md).** Never leave out `--include`.
 
 Scoring does not need `data/airsim/clips`: the ground truth was copied into `data/work/store` when
 the clips were first read.
 
-**Never leave out `--include`.** Without it, the dataset's own `README.md` replaces the one of this
-project. Files with the same name are overwritten, so save your changes to `classes/` first.
-
-Sign in once with `uv run hf auth login`. Then, in this folder, get only what the AirSim comparisons need:
-
-```bash
-uv run hf download Vanthoff/perceptra-data --repo-type dataset --local-dir . --include "data/work/store/**" --include "data/work/frames/rec_80a51fc4b2dc/**" --include "data/work/frames/rec_c51380aba081/**" --include "data/work/frames/rec_4da9b041bd64/**"
-```
-
-Or get everything, about 6 GB:
-
-```bash
-uv run hf download Vanthoff/perceptra-data --repo-type dataset --local-dir . --include "data/**" --include "outputs/**" --include "classes/**" --include "class_mapping.yaml"
-```
-
-Downloading was tested only for `data/work/store`, `classes` and `class_mapping.yaml`. The models
-download again by themselves if they were removed (about 10 GB).
-
 ## How to resume
 
-1. Check that enough disk space is free, then download the data for the AirSim comparisons.
+1. Check that enough disk space is free, then download the data for the AirSim comparisons
+   ([docs/data.md](docs/data.md#download)).
 2. Check that `uv run perceptra list` shows five recordings, and run the tests with `uv run pytest`.
 3. Close other programs that use the GPU.
 4. Work on one recording at a time:

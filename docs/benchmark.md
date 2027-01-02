@@ -31,6 +31,8 @@ The scores are in
 - **Songdo Vision** (straight down): the small drone-photo detector was trained on it, so it is no
   independent test.
 
+How to download them again: [data.md](data.md#public-sets).
+
 ## Class names
 
 Fixed before scoring. An object marked "ignored" counts neither for nor against a label on it.

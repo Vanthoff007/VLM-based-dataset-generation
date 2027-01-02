@@ -156,7 +156,8 @@ angle and 162 in KITTI have a box that says "person". No vehicle naming would fi
 ## Run it again
 
 [configs/naming.yaml](../configs/naming.yaml) names the stored runs. They are not in git, so put your own
-there. The VisDrone clips at an angle and KITTI are not in that file. It needs no GPU and takes about 20 seconds.
+there. The VisDrone clips at an angle and KITTI are not in that file, and the code that read those two sets was
+deleted with a [stopped experiment](paper-exploration.md), so their numbers cannot be worked out again with this code. It needs no GPU and takes about 20 seconds.
 
 ```bash
 uv run python tools/naming.py --json outputs/naming.json

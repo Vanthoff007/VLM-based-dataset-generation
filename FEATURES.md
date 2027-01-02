@@ -50,7 +50,7 @@ the feature works.
 | Training on several sets that label different classes: a class nobody labelled in a picture is left out of the loss there | `tools/people_trial.py` | `mixed.py` | Unit tests; used for two trials, neither good enough to use ([docs/training.md](docs/training.md#people-from-above-a-trial-on-two-sets)) |
 | Choosing and fetching street pictures from Open Images, with the source and licence of each | `tools/open_images.py`, `tools/eye_level_trial.py` | `openimages.py` | Unit tests; 8,000 pictures fetched for the eye-level trial ([docs/training.md](docs/training.md#eye-level-a-trial-on-street-pictures)) |
 | Open an exported dataset in FiftyOne, as an optional extra | `fiftyone` | `fiftyone_export.py` | Unit tests; tried with the real FiftyOne 1.22 on one dataset of 250 pictures, but not looked at in its app ([docs/usage.md](docs/usage.md#looking-through-a-dataset-in-fiftyone)) |
-| Counting wrong names and missed objects in stored runs | `tools/naming.py` | `naming.py` | Unit tests; run on nine sets ([docs/naming.md](docs/naming.md)) |
+| Counting wrong names and missed objects in stored runs | `tools/naming.py` | `naming.py` | Unit tests; run on nine sets ([docs/naming.md](docs/naming.md)). The code that read two of them, KITTI and VisDrone at an angle, is deleted |
 | Second detector | `cross-check` | `second.py`, `models/owlv2.py` | Only on request; not used by exports. OWLv2 itself was scored on AirSim as the main detector, and on real footage: no clear win in any view ([docs/detectors.md](docs/detectors.md)) |
 | Masks | `mask` | `second.py`, `models/sam2.py` | Only on request; not exported |
 

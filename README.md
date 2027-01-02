@@ -47,6 +47,7 @@
         <li><a href="#known-limits">Known limits</a></li>
       </ul>
     </li>
+    <li><a href="#bottlenecks">Bottlenecks</a></li>
     <li><a href="#roadmap">Roadmap</a></li>
     <li><a href="#documentation">Documentation</a></li>
     <li><a href="#licence">Licence</a></li>
@@ -412,6 +413,30 @@ All numbers are in [docs/results.md](docs/results.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+## Bottlenecks
+
+What held Perceptra back, most important first. Each one has its number and what it means for you.
+
+| Bottleneck | What we measured | What it means for you |
+|---|---|---|
+| **Objects are missed** | On real eye-level video, 23% to 39% of the vehicles get no box, and 1% to 5% get a wrong name. In a real clip from straight above, LLMDet finds 45 of 151 people and adds 448 wrong boxes ([naming](docs/naming.md), [training](docs/training.md#result-not-passed-so-the-detector-in-use-stays)) | Checking the labels is not enough. Also look for objects without a box |
+| **The class list decides what can be found** | In the simulated top-down clip "person" was not proposed, so all 1,319 people were missed. A longer list lowers mean AP50 there from 0.22 to 0.10 ([results](docs/results.md#longer-class-lists)) | Read and correct the list before detection, and keep it short for views from above |
+| **No detector works in every view** | The drone-photo detector reaches mean AP50 0.83 from straight above and 0.05 at eye level. LLMDet has 0.57 and 0.39 ([detectors](docs/detectors.md)) | Tell Perceptra the right view. For top-down clips, train the detector yourself first |
+| **Vans, buses and trucks get mixed up** | In VisDrone clips at an angle, 1,494 of 1,589 wrong vehicle names are vans called cars ([naming](docs/naming.md#which-names-are-wrong)) | If you need these classes apart, check them by hand |
+| **A laptop GPU with 4 GB** | The first class finder needs up to 3.5 GB, the class check 3.3 GB and training 3.6 GB | Models run one after another, and other programs must leave the GPU free |
+| **LLMDet is slow** | 1.1 s per frame at eye level, 7.0 s at an angle and 22.2 s for a 4K picture from straight above ([benchmark](docs/benchmark.md)) | Plan 4 to 23 minutes for a clip of 250 frames, or use the faster detectors where they are good enough |
+| **The tracker drops good boxes** | 3% to 10% of the boxes that are sure enough to start a track become no label. In the simulated eye-level clip, 196 of 267 were on real objects that had no other label ([results](docs/results.md#what-the-tracker-leaves-out)) | Some found objects are missing from the export |
+| **Good real test data is rare** | AU-AIR and Udacity leave many objects unlabelled. When a person looked at 88 objects that two other public sets called wrong, 78 were right ([details](docs/paper-exploration.md)) | Precision on public sets reads too low. Label about 20 frames of your own video to know how good your labels are |
+| **Simulated video misleads** | OWLv2 found 691 of 1,319 people from above in AirSim, but 7 of 151 in a real clip ([detectors](docs/detectors.md#people-from-above-owlv2-for-the-other-classes-not-used)) | Trust the scores on real video more than those from AirSim |
+| **Short training did not fix it** | Two trials of about 30 minutes each missed the conditions set beforehand. One found 93 of 151 people but made 1,483 wrong boxes ([training](docs/training.md)) | The weak classes stay weak until there are more and better labelled photos |
+| **Licences limit what can be used** | DRASHTI-HaOBB and KITTI forbid commercial use, and the terms of AU-AIR and VisDrone are unclear. Some strong models were left out for their licence ([list](THIRD_PARTY_LICENCES.md)) | Check the licence of every model and set before commercial use |
+
+**A way out that did not work.** We also tried to store facts about each object and make the labels from written rules.
+Only 10 of 20 rule programs written by a model were fully right, so this was stopped
+([docs/paper-exploration.md](docs/paper-exploration.md)).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 ## Roadmap
 
 - [x] Class proposals, detection, tracking, checks and export from one command
@@ -440,6 +465,8 @@ All numbers are in [docs/results.md](docs/results.md).
 | [docs/benchmark.md](docs/benchmark.md) | scores on real footage that other people labelled |
 | [docs/naming.md](docs/naming.md) | how much better names for vehicles could gain |
 | [docs/training.md](docs/training.md) | training a detector on the labels and on real drone photos |
+| [docs/data.md](docs/data.md) | where the data is and how to get it back |
+| [docs/paper-exploration.md](docs/paper-exploration.md) | a research idea that was tried and stopped |
 | [docs/demo.md](docs/demo.md) | showing results and making a dataset public |
 | [docs/airsim_recording.md](docs/airsim_recording.md) | what to record in AirSim |
 | [docs/airsim_setup.md](docs/airsim_setup.md) | AirSim settings and commands |

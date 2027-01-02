@@ -139,6 +139,8 @@ to continue a track. The ones that matter are those with a score high enough to 
 
 - "On a labelled object" means an overlap of at least half (IoU 0.5), whatever the class. KITTI and VisDrone do
   not label every object, so their last column may be too low.
+- The code that read KITTI and VisDrone was deleted with a [stopped experiment](paper-exploration.md), so those two
+  rows cannot be worked out again with this code.
 - At eye level in AirSim, most of these boxes were on real objects. Only 59 boxes there were in short tracks, so
   the length limit is not the main cause. Why the others joined no track has not been looked into.
 

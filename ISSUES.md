@@ -114,5 +114,12 @@ Open problems, most important first. The numbers come from the
   It is still used for views from above.
 - **Next step:** none. The class check needs 3.3 GB.
 
-Limits that are known and accepted for now are in the
-[README](README.md#known-limits).
+## 12. Some published numbers cannot be worked out again
+
+- **Evidence:** the KITTI and VisDrone rows in [docs/results.md](docs/results.md#what-the-tracker-leaves-out) and
+  [docs/naming.md](docs/naming.md) came from a [stopped experiment](docs/paper-exploration.md). The code that read those
+  two sets is deleted. Our boxes and the scores are in the private data backup.
+- **Next step:** none planned. New code to read the two sets would be needed.
+
+What these problems mean for a user is in the [README](README.md#bottlenecks). Limits that are known and accepted
+for now are there too, under [known limits](README.md#known-limits).
